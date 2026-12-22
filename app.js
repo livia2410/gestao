@@ -242,8 +242,7 @@ function newSale(){
   }
   if(!items.length)return;
   const subtotal=items.reduce((s,i)=>s+i.lineTotal,0);
-  const discount=numPrompt(const discountType = prompt(
-  `Subtotal: ${money(subtotal)}
+  const discountType = prompt(`Subtotal: ${money(subtotal)}
 
 Digite R para desconto em reais ou P para porcentagem:`,
   "R"

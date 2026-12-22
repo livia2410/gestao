@@ -6,6 +6,9 @@ const initial = {
 let data = loadData();
 let currentPage = "inicio";
 let editing = null;
+let cloudReady = false;
+let cloudUser = null;
+let cloudSaveQueue = Promise.resolve();
 
 function loadData(){
   try {
@@ -13,7 +16,21 @@ function loadData(){
     return saved ? {...initial, ...JSON.parse(saved)} : structuredClone(initial);
   } catch(e){ return structuredClone(initial); }
 }
-function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+function saveData(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  if(cloudReady && cloudUser){
+    const snapshot=JSON.parse(JSON.stringify(data));
+    cloudSaveQueue=cloudSaveQueue.then(async()=>{
+      setSyncStatus("Salvando na nuvem…");
+      const {error}=await window.supabaseClient.from("user_data").upsert(
+        {user_id:cloudUser.id,payload:snapshot,updated_at:new Date().toISOString()},
+        {onConflict:"user_id"}
+      );
+      if(error){console.error("Falha ao sincronizar:",error);setSyncStatus("Erro ao sincronizar");}
+      else setSyncStatus("Sincronizado");
+    }).catch(error=>{console.error(error);setSyncStatus("Erro ao sincronizar");});
+  }
+}
 function money(v){ return Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}); }
 function esc(v=""){ return String(v).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function numPrompt(message, fallback="0"){
@@ -465,4 +482,77 @@ const cancelDialogButton=document.getElementById("cancel-dialog");
 if(cancelDialogButton)cancelDialogButton.onclick=()=>document.getElementById("record-dialog")?.close();
 const todayElement=document.getElementById("today");
 if(todayElement)todayElement.textContent=new Date().toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short",year:"numeric"});
-setPage("inicio");
+function setAuthMessage(message){
+  const el=document.getElementById("auth-message");if(el)el.textContent=message||"";
+}
+function setSyncStatus(message){
+  const el=document.getElementById("sync-status");if(el)el.textContent=message;
+}
+function hasLocalRecords(value){
+  return ["produtos","clientes","fornecedores","compras","vendas","retiradas","descontos","despesas"].some(k=>Array.isArray(value[k])&&value[k].length>0);
+}
+async function saveCloudSnapshot(){
+  const {error}=await window.supabaseClient.from("user_data").upsert(
+    {user_id:cloudUser.id,payload:data,updated_at:new Date().toISOString()},
+    {onConflict:"user_id"}
+  );
+  if(error)throw error;
+}
+async function prepareAccount(user){
+  cloudUser=user;cloudReady=false;setSyncStatus("Verificando dados…");
+  const {data:row,error}=await window.supabaseClient.from("user_data").select("payload").eq("user_id",user.id).maybeSingle();
+  if(error)throw error;
+  const local=loadData(),localHas=hasLocalRecords(local);
+  if(row&&row.payload){
+    if(localHas){
+      const useCloud=confirm("Encontramos registros neste navegador e também na nuvem.\n\nOK = usar os dados da nuvem neste navegador.\nCancelar = manter os dados deste navegador.");
+      if(useCloud){data={...initial,...row.payload};localStorage.setItem(STORAGE_KEY,JSON.stringify(data));}
+      else{
+        const replaceCloud=confirm("Deseja enviar os dados deste navegador para a nuvem e substituir a cópia que está lá? Faça isso somente se tiver certeza.");
+        if(!replaceCloud)throw new Error("Acesso pausado para evitar substituir dados sem sua confirmação.");
+        data=local;await saveCloudSnapshot();
+      }
+    }else{data={...initial,...row.payload};localStorage.setItem(STORAGE_KEY,JSON.stringify(data));}
+  }else{
+    data=local;
+    if(localHas){
+      const migrate=confirm("Ainda não há registros na nuvem. Deseja enviar para lá os dados que já estão salvos neste navegador?");
+      if(migrate)await saveCloudSnapshot();
+      else{
+        document.getElementById("app-shell").style.display="";
+        document.getElementById("auth-gate").style.display="none";
+        setSyncStatus("Somente neste navegador");setPage("inicio");return;
+      }
+    }else await saveCloudSnapshot();
+  }
+  cloudReady=true;
+  document.getElementById("app-shell").style.display="";
+  document.getElementById("auth-gate").style.display="none";
+  setSyncStatus("Sincronizado");setPage("inicio");
+}
+async function signIn(){
+  const email=document.getElementById("auth-email").value.trim(),password=document.getElementById("auth-password").value;
+  const button=document.getElementById("auth-submit");button.disabled=true;button.textContent="Entrando…";setAuthMessage("");
+  try{
+    const {data:result,error}=await window.supabaseClient.auth.signInWithPassword({email,password});
+    if(error)throw error;await prepareAccount(result.user);
+  }catch(error){
+    console.error(error);
+    setAuthMessage(error.message==="Acesso pausado para evitar substituir dados sem sua confirmação."?error.message:"Não foi possível entrar ou sincronizar. Confira o e-mail e a senha e tente novamente.");
+    if(cloudUser&&!cloudReady)await window.supabaseClient.auth.signOut();
+    cloudUser=null;
+  }finally{button.disabled=false;button.textContent="Entrar";}
+}
+async function initializeAuth(){
+  document.getElementById("auth-form").addEventListener("submit",event=>{event.preventDefault();signIn();});
+  document.getElementById("sign-out").addEventListener("click",async()=>{
+    cloudReady=false;cloudUser=null;await window.supabaseClient.auth.signOut();
+    document.getElementById("app-shell").style.display="none";document.getElementById("auth-gate").style.display="";
+    document.getElementById("auth-password").value="";setAuthMessage("");setSyncStatus("Aguardando acesso");
+  });
+  try{
+    const {data:sessionData,error}=await window.supabaseClient.auth.getSession();if(error)throw error;
+    if(sessionData.session)await prepareAccount(sessionData.session.user);
+  }catch(error){console.error(error);setSyncStatus("Falha ao conectar");setAuthMessage("Não foi possível verificar a sessão. Atualize a página e tente novamente.");}
+}
+initializeAuth();

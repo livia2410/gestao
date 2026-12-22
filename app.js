@@ -80,7 +80,8 @@ function openForm(type,id=null){
  }).join("");
  document.getElementById("record-dialog").showModal();
 }
-document.getElementById("record-form").addEventListener("submit",e=>{
+const recordForm = document.getElementById("record-form");
+if (recordForm) recordForm.addEventListener("submit",e=>{
  e.preventDefault(); if(!editing)return;
  const c=configs[editing.type], form=new FormData(e.currentTarget), obj={};
  c.fields.forEach(([key,,kind])=>{let val=form.get(key)||"";obj[key]=kind==="number"?(Number(String(val).replace(",","."))||0):String(val).trim();});
@@ -114,7 +115,8 @@ function downloadBackup(){
  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`backup-gestao-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(a.href);
 }
-document.getElementById("backup-file").addEventListener("change",async e=>{
+const backupFileInput = document.getElementById("backup-file");
+if (backupFileInput) backupFileInput.addEventListener("change",async e=>{
  const file=e.target.files[0];if(!file)return;
  try{const parsed=JSON.parse(await file.text());if(parsed.app!=="Gestão Financeiro & Estoque"||!parsed.data||!Array.isArray(parsed.data.produtos)||!Array.isArray(parsed.data.clientes))throw new Error("Arquivo incompatível");
  if(!confirm("Atenção: a restauração substituirá todos os cadastros atuais deste navegador. Deseja continuar?"))return;
@@ -124,7 +126,10 @@ document.getElementById("backup-file").addEventListener("change",async e=>{
 });
 function clearAll(){if(!confirm("Isso apagará todos os cadastros de teste deste navegador. Deseja continuar?"))return;if(!confirm("Confirmação final: apagar produtos, clientes, fornecedores e categorias personalizadas?"))return;data=structuredClone(initial);saveData();render();}
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
-document.getElementById("close-dialog").onclick=()=>document.getElementById("record-dialog").close();
-document.getElementById("cancel-dialog").onclick=()=>document.getElementById("record-dialog").close();
-document.getElementById("today").textContent=new Date().toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short",year:"numeric"});
+const closeDialogButton = document.getElementById("close-dialog");
+if (closeDialogButton) closeDialogButton.onclick=()=>document.getElementById("record-dialog")?.close();
+const cancelDialogButton = document.getElementById("cancel-dialog");
+if (cancelDialogButton) cancelDialogButton.onclick=()=>document.getElementById("record-dialog")?.close();
+const todayElement = document.getElementById("today");
+if (todayElement) todayElement.textContent=new Date().toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short",year:"numeric"});
 setPage("inicio");

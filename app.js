@@ -1,7 +1,7 @@
 const STORAGE_KEY = "gestao_etapa1_dados";
 const initial = {
   produtos: [], categorias: ["Body splash","Hidratantes","Perfumes","Maquiagem","Outros"],
-  clientes: [], fornecedores: [], compras: [], vendas: []
+  clientes: [], fornecedores: [], compras: [], vendas: [], retiradas: [], descontos: [], despesas: []
 };
 let data = loadData();
 let currentPage = "inicio";
@@ -49,14 +49,12 @@ function render(){
   if(currentPage==="estoque") return renderStock(root);
   if(currentPage==="vendas") return renderSales(root);
   if(currentPage==="receber") return renderReceivables(root);
+  if(currentPage==="financeiro") return renderFinance(root);
+  if(currentPage==="pagar") return renderPayables(root);
+  if(currentPage==="relatorios") return renderReports(root);
   if(currentPage==="inicio") return root.innerHTML=dashboard();
   if(currentPage==="backup") return root.innerHTML=backupPage();
-  const content={
-    financeiro:["Financeiro","Resumo financeiro será ampliado depois dos testes de vendas e recebimentos."],
-    pagar:["A pagar","As parcelas das compras aparecem no histórico de compras. O controle detalhado será desenvolvido em etapa própria."],
-    relatorios:["Relatórios","Os relatórios serão ativados quando os módulos estiverem conectados."]
-  }[currentPage]||["Módulo em preparação","Este módulo será desenvolvido nas próximas etapas."];
-  root.innerHTML=`<div class="page-intro"><div><h2>${content[0]}</h2><p>${content[1]}</p></div></div><div class="empty-state"><strong>Módulo em preparação</strong><p>Estamos desenvolvendo este módulo por etapas para manter os cálculos e os registros consistentes.</p></div>`;
+  root.innerHTML=`<div class="empty-state"><strong>Módulo não encontrado</strong></div>`;
 }
 
 /* COMPRAS E ESTOQUE */
@@ -153,10 +151,12 @@ function deletePurchase(id){
   data.compras=data.compras.filter(x=>x.id!==id);saveData();render();alert("Compra excluída.");
 }
 function renderStock(root){
-  const rows=data.produtos;
-  root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>O estoque aumenta quando a mercadoria é recebida e diminui quando uma venda ou retirada é confirmada.</p></div><div><button class="btn" onclick="setPage('compras')">Ver compras</button> <button class="btn primary" onclick="registerOwnUse()">Retirar para uso próprio</button></div></div>
-  <div class="stats"><div class="stat"><small>Produtos cadastrados</small><strong>${rows.length}</strong><span>Itens no catálogo</span></div><div class="stat"><small>Unidades disponíveis</small><strong>${rows.reduce((s,p)=>s+(Number(p.estoqueAtual)||0),0)}</strong><span>Mercadorias recebidas</span></div><div class="stat"><small>Unidades a caminho</small><strong>${data.compras.reduce((s,p)=>s+(p.items||[]).reduce((a,i)=>a+Math.max(0,i.quantity-i.received),0),0)}</strong><span>Pedidos não recebidos</span></div></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Disponível</th><th>Estoque mínimo</th><th>Status</th></tr></thead><tbody>${rows.length?rows.map(p=>{const n=Number(p.estoqueAtual)||0,min=Number(p.estoqueMinimo)||0;return `<tr><td>${esc(p.nome)}</td><td>${esc(p.categoria)}</td><td><b>${n}</b></td><td>${min}</td><td><span class="pill">${n<=min?"Estoque baixo":"Normal"}</span></td></tr>`}).join(""):`<tr><td colspan="5"><div class="empty-state"><strong>Nenhum produto cadastrado</strong><p>Cadastre produtos antes de registrar compras.</p></div></td></tr>`}</tbody></table></div>`;
+ const rows=data.produtos, rs=[...(data.retiradas||[])].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+ root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>O estoque aumenta ao receber mercadorias e diminui nas vendas e retiradas.</p></div><div><button class="btn" onclick="setPage('compras')">Ver compras</button> <button class="btn primary" onclick="registerOwnUse()">Retirar para uso próprio</button></div></div>
+ <div class="stats"><div class="stat"><small>Produtos cadastrados</small><strong>${rows.length}</strong><span>Itens no catálogo</span></div><div class="stat"><small>Unidades disponíveis</small><strong>${rows.reduce((a,p)=>a+(Number(p.estoqueAtual)||0),0)}</strong><span>Mercadorias recebidas</span></div><div class="stat"><small>Unidades a caminho</small><strong>${data.compras.reduce((a,p)=>a+(p.items||[]).reduce((b,i)=>b+Math.max(0,(Number(i.quantity)||0)-(Number(i.received)||0)),0),0)}</strong><span>Pedidos não recebidos</span></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Disponível</th><th>Mínimo</th><th>Status</th></tr></thead><tbody>${rows.map(p=>{const n=Number(p.estoqueAtual)||0,m=Number(p.estoqueMinimo)||0;return `<tr><td>${esc(p.nome)}</td><td>${esc(p.categoria)}</td><td>${n}</td><td>${m}</td><td><span class="pill">${n<=m?"Estoque baixo":"Normal"}</span></td></tr>`}).join("")||`<tr><td colspan="5">Nenhum produto cadastrado.</td></tr>`}</tbody></table></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Histórico de retiradas</h2><p>Saídas para uso próprio ou outras finalidades sem venda.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Produto</th><th>Quantidade</th><th>Custo total</th><th>Observação</th></tr></thead><tbody>${rs.map(r=>`<tr><td>${r.date||"—"}</td><td>${esc(r.productName)}</td><td>${r.quantity}</td><td>${money(r.totalCost)}</td><td>${esc(r.reason||"—")}</td></tr>`).join("")||`<tr><td colspan="5">Nenhuma retirada registrada.</td></tr>`}</tbody></table></div>`;
 }
 function registerOwnUse(){
   if(!data.produtos.length){
@@ -212,13 +212,13 @@ function registerOwnUse(){
 }
 /* VENDAS */
 function renderSales(root){
-  const sales=[...data.vendas].sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""));
-  const total=sales.reduce((s,v)=>s+(Number(v.total)||0),0);
-  const received=sales.reduce((s,v)=>s+(Number(v.received)||0),0);
-  const pending=sales.reduce((s,v)=>s+(Number(v.pending)||0),0);
-  root.innerHTML=`<div class="page-intro"><div><h2>Vendas</h2><p>Registre vendas, dê baixa no estoque e acompanhe pagamentos.</p></div><button class="btn primary" onclick="newSale()">＋ Nova venda</button></div>
-  <div class="stats"><div class="stat"><small>Vendas registradas</small><strong>${sales.length}</strong><span>Pedidos concluídos</span></div><div class="stat"><small>Total vendido</small><strong>${money(total)}</strong><span>Valor das vendas</span></div><div class="stat"><small>Já recebido</small><strong>${money(received)}</strong><span>Pagamentos informados</span></div><div class="stat"><small>A receber</small><strong>${money(pending)}</strong><span>Valores pendentes</span></div></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Data</th><th>Total</th><th>Recebido</th><th>Pendente</th><th>Ações</th></tr></thead><tbody>${sales.length?sales.map(s=>`<tr><td><b>${esc(s.number)}</b><br><span class="muted">${s.items.length} produto(s)</span></td><td>${esc(s.customerName)}</td><td>${new Date(s.date+"T12:00:00").toLocaleDateString("pt-BR")}</td><td>${money(s.total)}</td><td>${money(s.received)}</td><td>${money(s.pending)}</td><td><button class="text-btn" onclick="saleDetails('${s.id}')">Detalhes</button></td></tr>`).join(""):`<tr><td colspan="7"><div class="empty-state"><strong>Nenhuma venda registrada</strong><p>Quando fizer uma venda, ela aparecerá aqui.</p></div></td></tr>`}</tbody></table></div>`;
+ const sales=[...data.vendas].sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||"")),ds=[...(data.descontos||[])].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+ const total=sales.reduce((a,v)=>a+(Number(v.total)||0),0),rec=sales.reduce((a,v)=>a+(Number(v.received)||0),0),pend=sales.reduce((a,v)=>a+(Number(v.pending)||0),0);
+ root.innerHTML=`<div class="page-intro"><div><h2>Vendas</h2><p>Registre vendas, descontos e pagamentos.</p></div><button class="btn primary" onclick="newSale()">＋ Nova venda</button></div>
+ <div class="stats"><div class="stat"><small>Vendas</small><strong>${sales.length}</strong><span>Pedidos registrados</span></div><div class="stat"><small>Total vendido</small><strong>${money(total)}</strong><span>Após descontos</span></div><div class="stat"><small>Recebido</small><strong>${money(rec)}</strong><span>Pagamentos informados</span></div><div class="stat"><small>A receber</small><strong>${money(pend)}</strong><span>Valores pendentes</span></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Data</th><th>Total</th><th>Recebido</th><th>Pendente</th><th>Ações</th></tr></thead><tbody>${sales.map(v=>`<tr><td>${esc(v.number)}</td><td>${esc(v.customerName)}</td><td>${v.date||"—"}</td><td>${money(v.total)}</td><td>${money(v.received)}</td><td>${money(v.pending)}</td><td><button class="text-btn" onclick="saleDetails('${v.id}')">Detalhes</button></td></tr>`).join("")||`<tr><td colspan="7">Nenhuma venda registrada.</td></tr>`}</tbody></table></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Histórico de descontos</h2><p>Descontos concedidos nas vendas.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Venda</th><th>Cliente</th><th>Tipo</th><th>Valor</th><th>Motivo</th></tr></thead><tbody>${ds.map(d=>`<tr><td>${d.date}</td><td>${esc(d.saleNumber)}</td><td>${esc(d.customerName)}</td><td>${d.type==="P"?"Percentual":"Valor fixo"}</td><td>${money(d.amount)} ${d.type==="P"?"("+d.value+"%)":""}</td><td>${esc(d.reason||"—")}</td></tr>`).join("")||`<tr><td colspan="6">Nenhum desconto registrado.</td></tr>`}</tbody></table></div>`;
 }
 function newSale(){
   if(!data.produtos.length){alert("Cadastre produtos antes de vender.");setPage("produtos");return;}
@@ -278,6 +278,7 @@ if (
 }
 
 const total = subtotal - discount;
+  const discountReason=discount>0?(prompt("Motivo do desconto (opcional):")||""):"";
   const method=prompt("Forma de pagamento: Pix, Dinheiro, Crédito, Débito, Fiado ou Outro","Pix");
   if(method===null)return;
   const received=numPrompt(`Total da venda: ${money(total)}\nQuanto foi recebido agora? (0 se ficou tudo pendente)` ,method.toLowerCase()==="fiado"?"0":String(total));
@@ -289,7 +290,9 @@ const total = subtotal - discount;
   }
   items.forEach(item=>{const p=data.produtos.find(x=>x.id===item.productId);p.estoqueAtual=(Number(p.estoqueAtual)||0)-item.quantity;});
   const today=new Date().toISOString().slice(0,10);
-  data.vendas.push({id:crypto.randomUUID(),number:"VD-"+String(Date.now()).slice(-7),customerId:customer?.id||null,customerName:customer?.nome||"Venda avulsa",date:today,items,subtotal,discount,total,method,received,pending:total-received,createdAt:new Date().toISOString()});
+  const sale={id:crypto.randomUUID(),number:"VD-"+String(Date.now()).slice(-7),customerId:customer?.id||null,customerName:customer?.nome||"Venda avulsa",date:today,items,subtotal,discount,total,method,received,pending:total-received,createdAt:new Date().toISOString()};
+  data.vendas.push(sale);
+  if(discount>0){if(!data.descontos)data.descontos=[];data.descontos.push({id:"DESC-"+Date.now(),saleId:sale.id,saleNumber:sale.number,customerName:sale.customerName,date:today,type:discountType.toUpperCase(),value:discountValue,amount:discount,reason:discountReason});}
   saveData();render();alert("Venda registrada e estoque atualizado.");
 }
 function saleDetails(id){
@@ -312,6 +315,51 @@ function receiveSalePayment(id){
   s.received=(Number(s.received)||0)+amount;s.pending=Math.max(0,(Number(s.total)||0)-s.received);
   s.payments=s.payments||[];s.payments.push({amount,method,date:new Date().toISOString().slice(0,10)});
   saveData();render();alert("Pagamento registrado.");
+}
+
+/* FINANCEIRO E RELATÓRIOS */
+function renderFinance(root){
+ const exp=data.despesas||[],inflow=data.vendas.reduce((a,v)=>a+(Number(v.received)||0),0);
+ const paidPurch=data.compras.reduce((a,p)=>a+(p.installments||[]).filter(i=>i.paid).reduce((b,i)=>b+(Number(i.amount)||0),0),0);
+ const paidExp=exp.filter(e=>e.paid).reduce((a,e)=>a+(Number(e.amount)||0),0),dueExp=exp.filter(e=>!e.paid).reduce((a,e)=>a+(Number(e.amount)||0),0);
+ const duePurch=data.compras.reduce((a,p)=>a+(p.installments||[]).filter(i=>!i.paid).reduce((b,i)=>b+(Number(i.amount)||0),0),0);
+ const moves=[...data.vendas.filter(v=>Number(v.received)>0).map(v=>({date:v.date,label:"Venda "+v.number,type:"Entrada",amount:v.received})),...data.compras.flatMap(p=>(p.installments||[]).filter(i=>i.paid).map(i=>({date:i.paidAt||p.date,label:"Compra "+p.number,type:"Saída",amount:i.amount}))),...exp.filter(e=>e.paid).map(e=>({date:e.date,label:e.description,type:"Saída",amount:e.amount}))].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+ root.innerHTML=`<div class="page-intro"><div><h2>Financeiro</h2><p>Controle de entradas recebidas, pagamentos e despesas.</p></div><button class="btn primary" onclick="addExpense()">＋ Lançar despesa</button></div>
+ <div class="stats"><div class="stat"><small>Saldo calculado</small><strong>${money(inflow-paidPurch-paidExp)}</strong><span>Entradas recebidas menos saídas pagas</span></div><div class="stat"><small>Vendas recebidas</small><strong>${money(inflow)}</strong><span>Valores efetivamente recebidos</span></div><div class="stat"><small>Compras pagas</small><strong>${money(paidPurch)}</strong><span>Parcelas marcadas como pagas</span></div><div class="stat"><small>Total a pagar</small><strong>${money(duePurch+dueExp)}</strong><span>Compras e despesas pendentes</span></div></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Despesas manuais</h2><p>Embalagens, entregas, taxas e outros gastos.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead><tbody>${exp.map(e=>`<tr><td>${e.date}</td><td>${esc(e.description)}</td><td>${esc(e.category)}</td><td>${money(e.amount)}</td><td>${e.paid?"Paga":"Pendente"}</td><td><button class="text-btn" onclick="toggleExpensePaid('${e.id}')">${e.paid?"Reabrir":"Marcar paga"}</button> <button class="text-btn" onclick="deleteExpense('${e.id}')">Excluir</button></td></tr>`).join("")||`<tr><td colspan="6">Nenhuma despesa manual registrada.</td></tr>`}</tbody></table></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Movimentações</h2><p>Entradas e saídas já confirmadas.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>${moves.map(m=>`<tr><td>${m.date||"—"}</td><td>${esc(m.label)}</td><td>${m.type}</td><td>${money(m.amount)}</td></tr>`).join("")||`<tr><td colspan="4">Nenhuma movimentação.</td></tr>`}</tbody></table></div>`;
+}
+function addExpense(){
+ const description=prompt("Descrição da despesa:");if(!description||!description.trim())return;
+ const category=prompt("Categoria (Embalagem, Entrega, Taxa ou Outra):","Outra")||"Outra";
+ const amount=numPrompt("Valor da despesa (R$):","0");if(amount===null||!Number.isFinite(amount)||amount<=0){alert("Informe um valor maior que zero.");return;}
+ const date=prompt("Data (AAAA-MM-DD):",new Date().toISOString().slice(0,10));if(!date)return;
+ const paid=confirm("Essa despesa já foi paga? OK = sim; Cancelar = pendente.");
+ if(!data.despesas)data.despesas=[];data.despesas.push({id:"DESP-"+Date.now(),description:description.trim(),category:category.trim(),amount,date,paid});saveData();render();
+}
+function toggleExpensePaid(id){const e=(data.despesas||[]).find(x=>x.id===id);if(!e)return;e.paid=!e.paid;saveData();render();}
+function deleteExpense(id){if(!confirm("Excluir esta despesa?"))return;data.despesas=(data.despesas||[]).filter(x=>x.id!==id);saveData();render();}
+function renderPayables(root){
+ const rows=data.compras.flatMap(p=>(p.installments||[]).filter(i=>!i.paid).map(i=>({p,i}))),total=rows.reduce((a,r)=>a+(Number(r.i.amount)||0),0);
+ root.innerHTML=`<div class="page-intro"><div><h2>A pagar</h2><p>Parcelas pendentes das compras.</p></div><button class="btn" onclick="setPage('compras')">Ver compras</button></div>
+ <div class="stats"><div class="stat"><small>Parcelas em aberto</small><strong>${rows.length}</strong><span>Compras não quitadas</span></div><div class="stat"><small>Total a pagar</small><strong>${money(total)}</strong><span>Valores pendentes</span></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Compra</th><th>Fornecedor</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Ação</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.p.number)}</td><td>${esc(r.p.supplierName)}</td><td>${r.i.number||1}</td><td>${r.i.dueDate||r.p.date||"—"}</td><td>${money(r.i.amount)}</td><td><button class="text-btn" onclick="payPurchaseInstallment('${r.p.id}','${r.i.id}')">Marcar paga</button></td></tr>`).join("")||`<tr><td colspan="6">Nenhuma parcela pendente.</td></tr>`}</tbody></table></div>`;
+}
+function payPurchaseInstallment(pid,iid){const p=data.compras.find(x=>x.id===pid),i=p?.installments?.find(x=>x.id===iid);if(!i)return;if(!confirm("Confirmar pagamento de "+money(i.amount)+" da compra "+p.number+"?"))return;i.paid=true;i.paidAt=new Date().toISOString().slice(0,10);saveData();render();}
+function renderReports(root){
+ const sales=data.vendas||[],total=sales.reduce((a,v)=>a+(Number(v.total)||0),0),discount=(data.descontos||[]).reduce((a,d)=>a+(Number(d.amount)||0),0),buy=data.compras.reduce((a,p)=>a+(Number(p.total)||0),0),expenses=(data.despesas||[]).reduce((a,e)=>a+(Number(e.amount)||0),0),use=(data.retiradas||[]).reduce((a,r)=>a+(Number(r.totalCost)||0),0);
+ const products={};sales.forEach(v=>(v.items||[]).forEach(i=>{const k=i.productId||i.productName;products[k]=products[k]||{name:i.productName,qty:0,revenue:0};products[k].qty+=Number(i.quantity)||0;products[k].revenue+=Number(i.lineTotal)||0;}));
+ const top=Object.values(products).sort((a,b)=>b.qty-a.qty).slice(0,10),low=data.produtos.filter(p=>(Number(p.estoqueAtual)||0)<=(Number(p.estoqueMinimo)||0));
+ root.innerHTML=`<div class="page-intro"><div><h2>Relatórios</h2><p>Indicadores calculados com os dados registrados.</p></div><button class="btn" onclick="downloadBackup()">Exportar backup</button></div>
+ <div class="stats"><div class="stat"><small>Vendas líquidas</small><strong>${money(total)}</strong><span>${sales.length} venda(s)</span></div><div class="stat"><small>Descontos concedidos</small><strong>${money(discount)}</strong><span>Registrados nas vendas</span></div><div class="stat"><small>Compras</small><strong>${money(buy)}</strong><span>Inclui frete</span></div><div class="stat"><small>Despesas manuais</small><strong>${money(expenses)}</strong><span>Pagas e pendentes</span></div></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Produtos mais vendidos</h2><p>Ordenados por quantidade.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Quantidade</th><th>Valor dos itens</th></tr></thead><tbody>${top.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.qty}</td><td>${money(p.revenue)}</td></tr>`).join("")||`<tr><td colspan="3">Ainda não há vendas.</td></tr>`}</tbody></table></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Estoque baixo</h2><p>Produtos no limite ou abaixo do mínimo.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Disponível</th><th>Mínimo</th></tr></thead><tbody>${low.map(p=>`<tr><td>${esc(p.nome)}</td><td>${Number(p.estoqueAtual)||0}</td><td>${Number(p.estoqueMinimo)||0}</td></tr>`).join("")||`<tr><td colspan="3">Nenhum produto com estoque baixo.</td></tr>`}</tbody></table></div>
+ <div class="panel"><h3>Retiradas para uso próprio</h3><p>Custo informado das retiradas: <b>${money(use)}</b>. Valor apresentado separadamente das vendas.</p></div>
+ <div class="panel"><h3>Sobre o lucro</h3><p>Não apresentamos lucro líquido automático, pois taxas, custos e despesas precisam estar completos e corretamente registrados. Estes indicadores são gerenciais, não um demonstrativo contábil.</p></div>`;
 }
 
 /* CADASTROS */
@@ -394,7 +442,7 @@ if(backupFileInput)backupFileInput.addEventListener("change",async e=>{
     const parsed=JSON.parse(await file.text());
     if(parsed.app!=="Gestão Financeiro & Estoque"||!parsed.data||!Array.isArray(parsed.data.produtos)||!Array.isArray(parsed.data.clientes))throw new Error("Arquivo incompatível");
     if(!confirm("A restauração substituirá todos os dados atuais deste navegador. Deseja continuar?"))return;
-    data={...initial,...parsed.data,vendas:parsed.data.vendas||[]};saveData();render();alert("Backup restaurado.");
+    data={...initial,...parsed.data,vendas:parsed.data.vendas||[],retiradas:parsed.data.retiradas||[],descontos:parsed.data.descontos||[],despesas:parsed.data.despesas||[]};saveData();render();alert("Backup restaurado.");
   }catch(err){alert("Não foi possível restaurar. Verifique se selecionou um backup válido deste sistema.");}
   e.target.value="";
 });

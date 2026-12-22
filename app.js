@@ -342,10 +342,16 @@ function addExpense(){
 function toggleExpensePaid(id){const e=(data.despesas||[]).find(x=>x.id===id);if(!e)return;e.paid=!e.paid;saveData();render();}
 function deleteExpense(id){if(!confirm("Excluir esta despesa?"))return;data.despesas=(data.despesas||[]).filter(x=>x.id!==id);saveData();render();}
 function renderPayables(root){
- const rows=data.compras.flatMap(p=>(p.installments||[]).filter(i=>!i.paid).map(i=>({p,i}))),total=rows.reduce((a,r)=>a+(Number(r.i.amount)||0),0);
- root.innerHTML=`<div class="page-intro"><div><h2>A pagar</h2><p>Parcelas pendentes das compras.</p></div><button class="btn" onclick="setPage('compras')">Ver compras</button></div>
- <div class="stats"><div class="stat"><small>Parcelas em aberto</small><strong>${rows.length}</strong><span>Compras não quitadas</span></div><div class="stat"><small>Total a pagar</small><strong>${money(total)}</strong><span>Valores pendentes</span></div></div>
- <div class="table-wrap"><table class="data-table"><thead><tr><th>Compra</th><th>Fornecedor</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Ação</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.p.number)}</td><td>${esc(r.p.supplierName)}</td><td>${r.i.number||1}</td><td>${r.i.dueDate||r.p.date||"—"}</td><td>${money(r.i.amount)}</td><td><button class="text-btn" onclick="payPurchaseInstallment('${r.p.id}','${r.i.id}')">Marcar paga</button></td></tr>`).join("")||`<tr><td colspan="6">Nenhuma parcela pendente.</td></tr>`}</tbody></table></div>`;
+ const purchases=data.compras.flatMap(p=>(p.installments||[]).filter(i=>!i.paid).map(i=>({p,i})));
+ const expenses=(data.despesas||[]).filter(e=>!e.paid);
+ const totalPurch=purchases.reduce((a,r)=>a+(Number(r.i.amount)||0),0);
+ const totalExp=expenses.reduce((a,e)=>a+(Number(e.amount)||0),0);
+ root.innerHTML=`<div class="page-intro"><div><h2>A pagar</h2><p>Parcelas pendentes das compras e despesas manuais.</p></div><button class="btn" onclick="setPage('compras')">Ver compras</button></div>
+ <div class="stats"><div class="stat"><small>Parcelas de compras</small><strong>${purchases.length}</strong><span>${money(totalPurch)}</span></div><div class="stat"><small>Despesas pendentes</small><strong>${expenses.length}</strong><span>${money(totalExp)}</span></div><div class="stat"><small>Total em aberto</small><strong>${money(totalPurch+totalExp)}</strong><span>Compras e despesas</span></div></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Parcelas de compras</h2></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Compra</th><th>Fornecedor</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Ação</th></tr></thead><tbody>${purchases.map(r=>`<tr><td>${esc(r.p.number)}</td><td>${esc(r.p.supplierName)}</td><td>${r.i.number||1}</td><td>${r.i.dueDate||r.p.date||"—"}</td><td>${money(r.i.amount)}</td><td><button class="text-btn" onclick="payPurchaseInstallment('${r.p.id}','${r.i.id}')">Marcar paga</button></td></tr>`).join("")||`<tr><td colspan="6">Nenhuma parcela pendente.</td></tr>`}</tbody></table></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Despesas pendentes</h2></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Ação</th></tr></thead><tbody>${expenses.map(e=>`<tr><td>${e.date}</td><td>${esc(e.description)}</td><td>${esc(e.category)}</td><td>${money(e.amount)}</td><td><button class="text-btn" onclick="toggleExpensePaid('${e.id}')">Marcar paga</button></td></tr>`).join("")||`<tr><td colspan="5">Nenhuma despesa pendente.</td></tr>`}</tbody></table></div>`;
 }
 function payPurchaseInstallment(pid,iid){const p=data.compras.find(x=>x.id===pid),i=p?.installments?.find(x=>x.id===iid);if(!i)return;if(!confirm("Confirmar pagamento de "+money(i.amount)+" da compra "+p.number+"?"))return;i.paid=true;i.paidAt=new Date().toISOString().slice(0,10);saveData();render();}
 function renderReports(root){
@@ -426,7 +432,7 @@ function dashboard(){
 }
 function backupPage(){
   return `<div class="page-intro"><div><h2>Backup e dados</h2><p>Exporte uma cópia dos registros deste navegador ou restaure um arquivo JSON.</p></div></div>
-  <div class="panel"><h3>Baixar backup</h3><p>O arquivo inclui produtos, categorias, clientes, fornecedores, compras, vendas e pagamentos registrados.</p><button class="btn primary" onclick="downloadBackup()">Baixar backup (.json)</button></div>
+  <div class="panel"><h3>Baixar backup</h3><p>O arquivo inclui produtos, categorias, clientes, fornecedores, compras, vendas, descontos, retiradas, despesas e pagamentos registrados.</p><button class="btn primary" onclick="downloadBackup()">Baixar backup (.json)</button></div>
   <div class="panel"><h3>Restaurar backup</h3><p>A restauração substitui os dados atuais deste navegador. Faça um backup antes.</p><button class="btn secondary" onclick="document.getElementById('backup-file').click()">Selecionar arquivo de backup</button></div>
   <div class="panel"><h3>Dados locais</h3><p>Os dados ficam neste navegador e dispositivo. Limpar os dados do navegador pode apagá-los. Esta versão não possui servidor, sincronização entre dispositivos ou autenticação segura. Não use como único registro do negócio.</p><button class="btn danger" onclick="clearAll()">Apagar todos os dados de teste</button></div>`;
 }

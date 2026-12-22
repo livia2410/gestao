@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Gestão — Financeiro e Estoque</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">G</div>
+        <div><strong>GESTÃO</strong><span>Financeiro & Estoque</span></div>
+      </div>
+      <div class="mode-tag"><span class="dot"></span> MODO DE TESTES</div>
+      <nav aria-label="Menu principal">
+        <p class="nav-label">PRINCIPAL</p>
+        <button class="nav-item active" data-view="inicio"><span>▦</span> Visão geral</button>
+        <button class="nav-item" data-view="financeiro"><span>↗</span> Financeiro</button>
+        <button class="nav-item" data-view="estoque"><span>▤</span> Estoque</button>
+        <p class="nav-label">GESTÃO</p>
+        <button class="nav-item" data-view="vendas"><span>＋</span> Vendas</button>
+        <button class="nav-item" data-view="compras"><span>□</span> Compras</button>
+        <button class="nav-item" data-view="clientes"><span>♙</span> Clientes</button>
+        <button class="nav-item" data-view="receber"><span>◷</span> A receber</button>
+        <button class="nav-item" data-view="pagar"><span>◴</span> A pagar</button>
+        <p class="nav-label">SISTEMA</p>
+        <button class="nav-item" data-view="relatorios"><span>▥</span> Relatórios</button>
+        <button class="nav-item" data-view="backup"><span>⇅</span> Backup e dados</button>
+        <button class="nav-item" data-view="config"><span>⚙</span> Configurações</button>
+      </nav>
+      <div class="sidebar-foot">Versão inicial · Etapa 0</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="menu-toggle" id="menuToggle" aria-label="Abrir menu">☰</button>
+        <div><span class="eyebrow">PAINEL DE CONTROLE</span><h1 id="pageTitle">Visão geral</h1></div>
+        <div class="top-actions"><span class="today" id="today"></span><span class="avatar">LV</span></div>
+      </header>
+
+      <div class="notice"><strong>Ambiente de testes</strong><span>Os registros feitos nesta versão são demonstrações locais e não representam dados financeiros reais.</span></div>
+
+      <section class="view active" id="view-inicio">
+        <div class="welcome-row">
+          <div><h2>Bem-vinda ao seu sistema.</h2><p>Esta é a estrutura inicial. Vamos ativar cada módulo por etapas.</p></div>
+          <span class="version-pill">ETAPA 0 · FUNDAÇÃO</span>
+        </div>
+        <div class="metrics">
+          <article class="metric"><span>Saldo em caixa</span><strong>R$ 0,00</strong><small>Será calculado com lançamentos reais</small></article>
+          <article class="metric"><span>Vendas no período</span><strong>R$ 0,00</strong><small>Nenhuma venda cadastrada</small></article>
+          <article class="metric"><span>Produtos em estoque</span><strong>0</strong><small>Cadastro será ativado na etapa 1</small></article>
+          <article class="metric"><span>Contas pendentes</span><strong>0</strong><small>A receber e a pagar</small></article>
+        </div>
+        <div class="content-grid">
+          <article class="panel"><div class="panel-head"><div><h3>Começando com segurança</h3><p>O que esta primeira versão já prepara</p></div><span class="status">Em construção</span></div>
+            <ul class="check-list">
+              <li><span class="check">✓</span> Estrutura responsiva para celular e computador</li>
+              <li><span class="check">✓</span> Menu organizado por módulos</li>
+              <li><span class="check">✓</span> Identificação visual do modo de testes</li>
+              <li><span class="pending">○</span> Banco de dados sincronizado na nuvem</li>
+              <li><span class="pending">○</span> Login e permissões seguras</li>
+            </ul>
+          </article>
+          <article class="panel"><div class="panel-head"><div><h3>Próximas etapas</h3><p>Desenvolvimento gradual</p></div></div>
+            <div class="step-line"><b>01</b><div><strong>Cadastros</strong><small>Produtos, categorias, clientes e fornecedores</small></div><em>Próxima</em></div>
+            <div class="step-line"><b>02</b><div><strong>Compras e estoque</strong><small>Custos, frete, recebimentos e lotes</small></div></div>
+            <div class="step-line"><b>03</b><div><strong>Vendas e financeiro</strong><small>Recebimentos, despesas e resultados</small></div></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="view" id="view-financeiro"><div class="section-intro"><h2>Financeiro</h2><p>O painel financeiro será implementado depois que a estrutura de dados estiver pronta.</p></div><div class="empty-state"> <span>↗</span><h3>Módulo em preparação</h3><p>Saldo, entradas, saídas, lucro, reservas e gráficos serão conectados aos registros do sistema.</p></div></section>
+      <section class="view" id="view-estoque"><div class="section-intro"><h2>Estoque</h2><p>Controle de produtos, lotes, compras e movimentações.</p></div><div class="empty-state"><span>▤</span><h3>Módulo em preparação</h3><p>O estoque só será atualizado quando uma mercadoria for efetivamente recebida.</p></div></section>
+      <section class="view" id="view-vendas"><div class="section-intro"><h2>Vendas</h2><p>Registro de vendas, formas de pagamento e fiado.</p></div><div class="empty-state"><span>＋</span><h3>Módulo em preparação</h3><p>As vendas terão vínculo com produtos, clientes, estoque e recebimentos.</p></div></section>
+      <section class="view" id="view-compras"><div class="section-intro"><h2>Compras</h2><p>Histórico de compras, fornecedores, frete e parcelas.</p></div><div class="empty-state"><span>□</span><h3>Módulo em preparação</h3><p>Uma compra poderá conter vários produtos e recebimentos parciais.</p></div></section>
+      <section class="view" id="view-clientes"><div class="section-intro"><h2>Clientes</h2><p>Cadastro simples e histórico de compras e pagamentos.</p></div><div class="empty-state"><span>♙</span><h3>Módulo em preparação</h3><p>Nome e telefone serão suficientes para o cadastro inicial.</p></div></section>
+      <section class="view" id="view-receber"><div class="section-intro"><h2>Contas a receber</h2><p>Parcelas, pagamentos parciais e cobranças.</p></div><div class="empty-state"><span>◷</span><h3>Módulo em preparação</h3><p>Copiar uma mensagem de cobrança não significará que ela foi enviada.</p></div></section>
+      <section class="view" id="view-pagar"><div class="section-intro"><h2>Contas a pagar</h2><p>Parcelas de compras e despesas com vencimento.</p></div><div class="empty-state"><span>◴</span><h3>Módulo em preparação</h3><p>Pagamentos anteriores poderão ser registrados sem duplicar a saída do caixa.</p></div></section>
+      <section class="view" id="view-relatorios"><div class="section-intro"><h2>Relatórios</h2><p>Visões consolidadas de compras, vendas, estoque e financeiro.</p></div><div class="empty-state"><span>▥</span><h3>Módulo em preparação</h3><p>Os relatórios serão liberados depois dos módulos que fornecem os dados.</p></div></section>
+      <section class="view" id="view-backup"><div class="section-intro"><h2>Backup e dados</h2><p>Na versão inicial, os dados de teste ficam apenas neste navegador.</p></div><div class="panel backup-panel"><h3>Exportação local de demonstração</h3><p>Esta ação exporta as configurações locais desta versão. Ainda não é o backup completo do sistema previsto no projeto.</p><button class="primary-btn" id="exportBtn">Exportar dados locais (.json)</button><p class="small-note" id="backupMessage" aria-live="polite"></p></div></section>
+      <section class="view" id="view-config"><div class="section-intro"><h2>Configurações</h2><p>Preferências iniciais do sistema.</p></div><div class="panel"><h3>Ambiente</h3><p>O modo de testes está ligado nesta versão inicial.</p><p class="small-note">Não cadastre informações pessoais ou financeiras reais nesta demonstração.</p></div></section>
+      <footer>Gestão · Projeto em desenvolvimento <span>Os valores serão ativados quando os módulos estiverem implementados.</span></footer>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

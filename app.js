@@ -1,7 +1,7 @@
 const STORAGE_KEY = "gestao_etapa1_dados";
 const initial = {
   produtos: [], categorias: ["Body splash","Hidratantes","Perfumes","Maquiagem","Outros"],
-  clientes: [], fornecedores: [], compras: [], vendas: []
+  clientes: [], fornecedores: [], compras: [], vendas: [], despesas: [], retiradas: []
 };
 let data = loadData();
 let currentPage = "inicio";
@@ -10,7 +10,18 @@ let editing = null;
 function loadData(){
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? {...initial, ...JSON.parse(saved)} : structuredClone(initial);
+    if(!saved)return structuredClone(initial);
+    const parsed=JSON.parse(saved);
+    return {...initial,...parsed,
+      produtos:Array.isArray(parsed.produtos)?parsed.produtos:[],
+      categorias:Array.isArray(parsed.categorias)?parsed.categorias:[...initial.categorias],
+      clientes:Array.isArray(parsed.clientes)?parsed.clientes:[],
+      fornecedores:Array.isArray(parsed.fornecedores)?parsed.fornecedores:[],
+      compras:Array.isArray(parsed.compras)?parsed.compras:[],
+      vendas:Array.isArray(parsed.vendas)?parsed.vendas:[],
+      despesas:Array.isArray(parsed.despesas)?parsed.despesas:[],
+      retiradas:Array.isArray(parsed.retiradas)?parsed.retiradas:[]
+    };
   } catch(e){ return structuredClone(initial); }
 }
 function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
@@ -19,7 +30,9 @@ function esc(v=""){ return String(v).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&
 function numPrompt(message, fallback="0"){
   const raw=prompt(message,fallback);
   if(raw===null)return null;
-  const value=Number(String(raw).trim().replace(/\./g,"").replace(",","."));
+  const text=String(raw).trim().replace(/\s/g,"");
+  const normalized=text.includes(",")?text.replace(/\./g,"").replace(",","."):text;
+  const value=Number(normalized);
   return Number.isFinite(value)?value:NaN;
 }
 const configs = {
@@ -38,7 +51,7 @@ const configs = {
 function setPage(page){
   currentPage=page;
   document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
-  const titles={inicio:"Visão geral",financeiro:"Financeiro",estoque:"Estoque",compras:"Compras",vendas:"Vendas",clientes:"Clientes",fornecedores:"Fornecedores",receber:"A receber",pagar:"A pagar",relatorios:"Relatórios",backup:"Backup e dados"};
+  const titles={inicio:"Visão geral",financeiro:"Financeiro",estoque:"Estoque",compras:"Compras",vendas:"Vendas",clientes:"Clientes",fornecedores:"Fornecedores",receber:"A receber",pagar:"A pagar",despesas:"Despesas",relatorios:"Relatórios",backup:"Backup e dados"};
   document.getElementById("page-title").textContent=titles[page]||"Gestão";
   render();
 }
@@ -49,14 +62,13 @@ function render(){
   if(currentPage==="estoque") return renderStock(root);
   if(currentPage==="vendas") return renderSales(root);
   if(currentPage==="receber") return renderReceivables(root);
+  if(currentPage==="financeiro") return renderFinance(root);
+  if(currentPage==="pagar") return renderPayables(root);
+  if(currentPage==="despesas") return renderExpenses(root);
+  if(currentPage==="relatorios") return renderReports(root);
   if(currentPage==="inicio") return root.innerHTML=dashboard();
   if(currentPage==="backup") return root.innerHTML=backupPage();
-  const content={
-    financeiro:["Financeiro","Resumo financeiro será ampliado depois dos testes de vendas e recebimentos."],
-    pagar:["A pagar","As parcelas das compras aparecem no histórico de compras. O controle detalhado será desenvolvido em etapa própria."],
-    relatorios:["Relatórios","Os relatórios serão ativados quando os módulos estiverem conectados."]
-  }[currentPage]||["Módulo em preparação","Este módulo será desenvolvido nas próximas etapas."];
-  root.innerHTML=`<div class="page-intro"><div><h2>${content[0]}</h2><p>${content[1]}</p></div></div><div class="empty-state"><strong>Módulo em preparação</strong><p>Estamos desenvolvendo este módulo por etapas para manter os cálculos e os registros consistentes.</p></div>`;
+  root.innerHTML=`<div class="empty-state"><strong>Módulo não encontrado</strong><p>Volte à visão geral e tente novamente.</p></div>`;
 }
 
 /* COMPRAS E ESTOQUE */
@@ -153,10 +165,13 @@ function deletePurchase(id){
   data.compras=data.compras.filter(x=>x.id!==id);saveData();render();alert("Compra excluída.");
 }
 function renderStock(root){
-  const rows=data.produtos;
+  const rows=data.produtos, withdrawals=[...(data.retiradas||[])].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  const units=rows.reduce((s,p)=>s+(Number(p.estoqueAtual)||0),0);
+  const onWay=data.compras.reduce((s,p)=>s+(p.items||[]).reduce((a,i)=>a+Math.max(0,(Number(i.quantity)||0)-(Number(i.received)||0)),0),0);
   root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>O estoque aumenta quando a mercadoria é recebida e diminui quando uma venda ou retirada é confirmada.</p></div><div><button class="btn" onclick="setPage('compras')">Ver compras</button> <button class="btn primary" onclick="registerOwnUse()">Retirar para uso próprio</button></div></div>
-  <div class="stats"><div class="stat"><small>Produtos cadastrados</small><strong>${rows.length}</strong><span>Itens no catálogo</span></div><div class="stat"><small>Unidades disponíveis</small><strong>${rows.reduce((s,p)=>s+(Number(p.estoqueAtual)||0),0)}</strong><span>Mercadorias recebidas</span></div><div class="stat"><small>Unidades a caminho</small><strong>${data.compras.reduce((s,p)=>s+(p.items||[]).reduce((a,i)=>a+Math.max(0,i.quantity-i.received),0),0)}</strong><span>Pedidos não recebidos</span></div></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Disponível</th><th>Estoque mínimo</th><th>Status</th></tr></thead><tbody>${rows.length?rows.map(p=>{const n=Number(p.estoqueAtual)||0,min=Number(p.estoqueMinimo)||0;return `<tr><td>${esc(p.nome)}</td><td>${esc(p.categoria)}</td><td><b>${n}</b></td><td>${min}</td><td><span class="pill">${n<=min?"Estoque baixo":"Normal"}</span></td></tr>`}).join(""):`<tr><td colspan="5"><div class="empty-state"><strong>Nenhum produto cadastrado</strong><p>Cadastre produtos antes de registrar compras.</p></div></td></tr>`}</tbody></table></div>`;
+  <div class="stats"><div class="stat"><small>Produtos cadastrados</small><strong>${rows.length}</strong><span>Itens no catálogo</span></div><div class="stat"><small>Unidades disponíveis</small><strong>${units}</strong><span>Mercadorias recebidas</span></div><div class="stat"><small>Unidades a caminho</small><strong>${onWay}</strong><span>Pedidos não recebidos</span></div><div class="stat"><small>Retiradas registradas</small><strong>${withdrawals.length}</strong><span>Uso próprio</span></div></div>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Disponível</th><th>Estoque mínimo</th><th>Status</th></tr></thead><tbody>${rows.length?rows.map(p=>{const n=Number(p.estoqueAtual)||0,min=Number(p.estoqueMinimo)||0;return `<tr><td>${esc(p.nome)}</td><td>${esc(p.categoria)}</td><td><b>${n}</b></td><td>${min}</td><td><span class="pill">${n<=min?"Estoque baixo":"Normal"}</span></td></tr>`}).join(""):`<tr><td colspan="5"><div class="empty-state"><strong>Nenhum produto cadastrado</strong><p>Cadastre produtos antes de registrar compras.</p></div></td></tr>`}</tbody></table></div>
+  <div class="panel"><h3>Histórico de retiradas para uso próprio</h3><p>As retiradas reduzem o estoque, mas não são vendas nem dinheiro recebido.</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Produto</th><th>Quantidade</th><th>Custo unitário</th><th>Custo total</th><th>Observação</th></tr></thead><tbody>${withdrawals.length?withdrawals.map(r=>`<tr><td>${r.date||"—"}</td><td>${esc(r.productName)}</td><td>${Number(r.quantity)||0}</td><td>${money(r.unitCost)}</td><td>${money(r.totalCost)}</td><td>${esc(r.reason||"—")}</td></tr>`).join(""):`<tr><td colspan="6"><div class="empty-state"><strong>Nenhuma retirada registrada</strong><p>As retiradas aparecerão aqui depois de confirmadas.</p></div></td></tr>`}</tbody></table></div></div>`;
 }
 function registerOwnUse(){
   if(!data.produtos.length){
@@ -185,7 +200,7 @@ function registerOwnUse(){
   }
 
   const cost=numPrompt("Custo de aquisição por unidade (R$):","0");
-  if(cost===null||cost<0)return;
+  if(cost===null||!Number.isFinite(cost)||cost<0){alert("Custo inválido.");return;}
 
   const reason=prompt("Observação (opcional):")||"";
 
@@ -202,7 +217,7 @@ function registerOwnUse(){
     quantity,
     unitCost:cost,
     totalCost:quantity*cost,
-    date:new Date().toISOString().slice(0,10),
+    date:localDate(),
     reason
   });
 
@@ -245,39 +260,16 @@ function newSale(){
   
   const discountType = prompt(`Subtotal: ${money(subtotal)}
 
-Digite R para desconto em reais ou P para porcentagem:`,
-  "R"
-);
-
-if (discountType === null) return;
-
-const discountValue = numPrompt(
-  "Informe o valor do desconto:",
-  "0"
-);
-
-if (
-  discountValue === null ||
-  !Number.isFinite(discountValue) ||
-  discountValue < 0
-) {
-  alert("Desconto inválido.");
-  return;
-}
-
-let discount = discountType.toUpperCase() === "P"
-  ? subtotal * discountValue / 100
-  : discountValue;
-
-if (
-  !["R", "P"].includes(discountType.toUpperCase()) ||
-  discount > subtotal
-) {
-  alert("Tipo ou valor de desconto inválido.");
-  return;
-}
-
-const total = subtotal - discount;
+Digite R para desconto em reais ou P para porcentagem:`, "R");
+  if(discountType===null)return;
+  const discountMode=discountType.trim().toUpperCase();
+  if(!["R","P"].includes(discountMode)){alert("Escolha R para reais ou P para porcentagem.");return;}
+  const discountValue=numPrompt("Informe o valor do desconto:","0");
+  if(discountValue===null||!Number.isFinite(discountValue)||discountValue<0){alert("Desconto inválido.");return;}
+  if(discountMode==="P"&&discountValue>100){alert("A porcentagem não pode ultrapassar 100%.");return;}
+  const discount=discountMode==="P"?subtotal*discountValue/100:discountValue;
+  if(discount>subtotal){alert("O desconto não pode ser maior que o subtotal.");return;}
+  const total=subtotal-discount;
   const method=prompt("Forma de pagamento: Pix, Dinheiro, Crédito, Débito, Fiado ou Outro","Pix");
   if(method===null)return;
   const received=numPrompt(`Total da venda: ${money(total)}\nQuanto foi recebido agora? (0 se ficou tudo pendente)` ,method.toLowerCase()==="fiado"?"0":String(total));
@@ -312,6 +304,75 @@ function receiveSalePayment(id){
   s.received=(Number(s.received)||0)+amount;s.pending=Math.max(0,(Number(s.total)||0)-s.received);
   s.payments=s.payments||[];s.payments.push({amount,method,date:new Date().toISOString().slice(0,10)});
   saveData();render();alert("Pagamento registrado.");
+}
+
+/* FINANCEIRO, DESPESAS, PAGAMENTOS E RELATÓRIOS */
+function localDate(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
+function paidPurchaseTotal(){return data.compras.reduce((s,p)=>s+(p.installments||[]).filter(i=>i.paid).reduce((a,i)=>a+(Number(i.amount)||0),0),0);}
+function paidExpenseTotal(){return (data.despesas||[]).filter(e=>e.paid).reduce((s,e)=>s+(Number(e.amount)||0),0);}
+function salesReceivedTotal(){return data.vendas.reduce((s,v)=>s+(Number(v.received)||0),0);}
+function renderFinance(root){
+  const received=salesReceivedTotal(),purchasesPaid=paidPurchaseTotal(),expensesPaid=paidExpenseTotal(),balance=received-purchasesPaid-expensesPaid;
+  const receivable=data.vendas.reduce((s,v)=>s+(Number(v.pending)||0),0);
+  const payable=data.compras.reduce((s,p)=>s+(p.installments||[]).filter(i=>!i.paid).reduce((a,i)=>a+(Number(i.amount)||0),0),0)+(data.despesas||[]).filter(e=>!e.paid).reduce((s,e)=>s+(Number(e.amount)||0),0);
+  root.innerHTML=`<div class="page-intro"><div><h2>Financeiro</h2><p>Resumo das movimentações registradas. O saldo é calculado, não é consulta bancária.</p></div><button class="btn primary" onclick="setPage('despesas')">＋ Registrar despesa</button></div>
+  <div class="stats"><div class="stat"><small>Recebido em vendas</small><strong>${money(received)}</strong><span>Valores informados como recebidos</span></div><div class="stat"><small>Compras pagas</small><strong>${money(purchasesPaid)}</strong><span>Parcelas marcadas como pagas</span></div><div class="stat"><small>Despesas pagas</small><strong>${money(expensesPaid)}</strong><span>Gastos quitados</span></div><div class="stat"><small>Saldo calculado</small><strong>${money(balance)}</strong><span>Entradas recebidas menos saídas pagas</span></div></div>
+  <div class="stats"><div class="stat"><small>A receber</small><strong>${money(receivable)}</strong><span>Vendas pendentes</span></div><div class="stat"><small>A pagar</small><strong>${money(payable)}</strong><span>Compras e despesas</span></div><div class="stat"><small>Despesas cadastradas</small><strong>${(data.despesas||[]).length}</strong><span>Registros</span></div><div class="stat"><small>Retiradas próprias</small><strong>${(data.retiradas||[]).length}</strong><span>Separadas das despesas</span></div></div>
+  <div class="panel"><h3>Como interpretar</h3><p>O saldo considera recebimentos de vendas menos parcelas de compras e despesas marcadas como pagas. Não inclui saldo inicial, transferências, taxas não lançadas ou movimentações externas. Confira com o caixa e comprovantes.</p><div class="toolbar"><button class="btn secondary" onclick="setPage('pagar')">Contas a pagar</button><button class="btn secondary" onclick="setPage('receber')">Contas a receber</button><button class="btn secondary" onclick="setPage('relatorios')">Relatórios</button></div></div>`;
+}
+function renderExpenses(root){
+  const rows=[...(data.despesas||[])].sort((a,b)=>(b.date||"").localeCompare(a.date||"")),total=rows.reduce((s,e)=>s+(Number(e.amount)||0),0),pending=rows.filter(e=>!e.paid).reduce((s,e)=>s+(Number(e.amount)||0),0);
+  root.innerHTML=`<div class="page-intro"><div><h2>Despesas</h2><p>Registre embalagens, entregas, taxas e outros gastos da loja.</p></div><button class="btn primary" onclick="newExpense()">＋ Nova despesa</button></div>
+  <div class="stats"><div class="stat"><small>Despesas registradas</small><strong>${rows.length}</strong><span>Lançamentos</span></div><div class="stat"><small>Total lançado</small><strong>${money(total)}</strong><span>Pagas e pendentes</span></div><div class="stat"><small>Em aberto</small><strong>${money(pending)}</strong><span>A pagar</span></div><div class="stat"><small>Já pagas</small><strong>${money(total-pending)}</strong><span>Saídas quitadas</span></div></div>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows.length?rows.map(e=>`<tr><td>${e.date||"—"}</td><td>${esc(e.description)}</td><td>${esc(e.category)}</td><td>${money(e.amount)}</td><td><span class="pill">${e.paid?"Paga":"Pendente"}</span></td><td><div class="row-actions">${e.paid?"":`<button class="text-btn" onclick="payExpense('${e.id}')">Marcar paga</button>`}<button class="text-btn" onclick="deleteExpense('${e.id}')">Excluir</button></div></td></tr>`).join(""):`<tr><td colspan="6"><div class="empty-state"><strong>Nenhuma despesa registrada</strong><p>Use “Nova despesa” para começar.</p></div></td></tr>`}</tbody></table></div>`;
+}
+function newExpense(){
+  const description=prompt("Descrição da despesa (ex.: embalagens, entrega, taxa):");if(description===null||!description.trim())return;
+  const categories=["Embalagens","Entrega","Taxas","Marketing","Aluguel","Transporte","Outros"];
+  const categoryIndex=Number(prompt("Categoria:\n"+categories.map((c,i)=>(i+1)+". "+c).join("\n"),"7"))-1,category=categories[categoryIndex];
+  if(!category){alert("Categoria inválida.");return;}
+  const amount=numPrompt("Valor da despesa (R$):","0");if(amount===null||!Number.isFinite(amount)||amount<=0){alert("Informe um valor maior que zero.");return;}
+  const date=prompt("Data da despesa (AAAA-MM-DD):",localDate());if(date===null||!/^\d{4}-\d{2}-\d{2}$/.test(date)){alert("Data inválida.");return;}
+  const paid=confirm("A despesa já foi paga? OK = sim; Cancelar = ficará pendente.");
+  const method=paid?(prompt("Forma de pagamento (Pix, Dinheiro, Débito, Crédito ou Outro):","Pix")||"Outro"):null;
+  if(!confirm("Registrar despesa de "+money(amount)+" — "+description.trim()+"?"))return;
+  data.despesas.push({id:crypto.randomUUID(),description:description.trim(),category,amount,date,paid,method,paidAt:paid?localDate():null,createdAt:new Date().toISOString()});
+  saveData();render();alert("Despesa registrada.");
+}
+function payExpense(id){
+  const e=(data.despesas||[]).find(x=>x.id===id);if(!e||e.paid)return;
+  const method=prompt("Forma de pagamento (Pix, Dinheiro, Débito, Crédito ou Outro):","Pix");if(method===null)return;
+  if(!confirm("Confirmar pagamento de "+money(e.amount)+"?"))return;
+  e.paid=true;e.method=method;e.paidAt=localDate();saveData();render();alert("Despesa marcada como paga.");
+}
+function deleteExpense(id){
+  const e=(data.despesas||[]).find(x=>x.id===id);if(!e)return;
+  if(!confirm("Excluir a despesa "+e.description+"?"))return;
+  data.despesas=data.despesas.filter(x=>x.id!==id);saveData();render();
+}
+function renderPayables(root){
+  const rows=[];
+  data.compras.forEach(p=>(p.installments||[]).forEach(i=>{if(!i.paid)rows.push({kind:"Compra",description:(p.number||"Compra")+" — "+(p.supplierName||"Fornecedor"),date:i.dueDate||p.date,amount:Number(i.amount)||0,pid:p.id,iid:i.id});}));
+  (data.despesas||[]).filter(e=>!e.paid).forEach(e=>rows.push({kind:"Despesa",description:e.description,date:e.date,amount:Number(e.amount)||0,eid:e.id}));
+  rows.sort((a,b)=>(a.date||"").localeCompare(b.date||""));const total=rows.reduce((s,r)=>s+r.amount,0);
+  root.innerHTML=`<div class="page-intro"><div><h2>A pagar</h2><p>Parcelas de compras e despesas ainda não quitadas.</p></div></div><div class="stats"><div class="stat"><small>Contas pendentes</small><strong>${rows.length}</strong><span>Compras e despesas</span></div><div class="stat"><small>Total a pagar</small><strong>${money(total)}</strong><span>Valores em aberto</span></div></div>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Tipo</th><th>Descrição</th><th>Data</th><th>Valor</th><th>Ação</th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td>${r.kind}</td><td>${esc(r.description)}</td><td>${r.date||"—"}</td><td>${money(r.amount)}</td><td>${r.kind==="Compra"?`<button class="text-btn" onclick="payPurchaseInstallment('${r.pid}','${r.iid}')">Marcar paga</button>`:`<button class="text-btn" onclick="payExpense('${r.eid}')">Marcar paga</button>`}</td></tr>`).join(""):`<tr><td colspan="5"><div class="empty-state"><strong>Nenhuma conta pendente</strong><p>Compras e despesas em aberto aparecerão aqui.</p></div></td></tr>`}</tbody></table></div>`;
+}
+function payPurchaseInstallment(pid,iid){
+  const p=data.compras.find(x=>x.id===pid),i=p?.installments?.find(x=>x.id===iid);if(!i||i.paid)return;
+  const method=prompt("Forma de pagamento (Pix, Dinheiro, Débito, Crédito, Boleto ou Outro):",p.method||"Pix");if(method===null)return;
+  if(!confirm("Confirmar pagamento da parcela de "+money(i.amount)+"?"))return;
+  i.paid=true;i.paidAt=localDate();i.method=method;saveData();render();alert("Parcela marcada como paga.");
+}
+function renderReports(root){
+  const sales=data.vendas,subtotal=sales.reduce((s,v)=>s+(Number(v.subtotal)||Number(v.total)||0),0),discounts=sales.reduce((s,v)=>s+(Number(v.discount)||0),0),net=sales.reduce((s,v)=>s+(Number(v.total)||0),0),own=(data.retiradas||[]).reduce((s,r)=>s+(Number(r.totalCost)||0),0);
+  const stats={};sales.forEach(v=>(v.items||[]).forEach(i=>{const k=i.productId||i.productName;stats[k]=stats[k]||{name:i.productName,qty:0,revenue:0};stats[k].qty+=Number(i.quantity)||0;stats[k].revenue+=Number(i.lineTotal)||0;}));
+  const top=Object.values(stats).sort((a,b)=>b.qty-a.qty).slice(0,8);
+  root.innerHTML=`<div class="page-intro"><div><h2>Relatórios</h2><p>Resumo de vendas, descontos, despesas e retiradas.</p></div><button class="btn secondary" onclick="downloadBackup()">Exportar dados</button></div>
+  <div class="stats"><div class="stat"><small>Subtotal das vendas</small><strong>${money(subtotal)}</strong><span>Antes dos descontos</span></div><div class="stat"><small>Descontos concedidos</small><strong>${money(discounts)}</strong><span>Somados das vendas</span></div><div class="stat"><small>Vendas líquidas</small><strong>${money(net)}</strong><span>Após descontos</span></div><div class="stat"><small>Despesas pagas</small><strong>${money(paidExpenseTotal())}</strong><span>Gastos quitados</span></div></div>
+  <div class="stats"><div class="stat"><small>Custo informado em retiradas</small><strong>${money(own)}</strong><span>Uso próprio, separado</span></div><div class="stat"><small>Vendas registradas</small><strong>${sales.length}</strong><span>Pedidos concluídos</span></div><div class="stat"><small>Despesas cadastradas</small><strong>${(data.despesas||[]).length}</strong><span>Pagas e pendentes</span></div><div class="stat"><small>A receber</small><strong>${money(sales.reduce((s,v)=>s+(Number(v.pending)||0),0))}</strong><span>Vendas pendentes</span></div></div>
+  <div class="panel"><h3>Produtos mais vendidos</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Unidades</th><th>Valor bruto dos itens</th></tr></thead><tbody>${top.length?top.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.qty}</td><td>${money(p.revenue)}</td></tr>`).join(""):`<tr><td colspan="3"><div class="empty-state"><strong>Sem vendas registradas</strong><p>Os produtos vendidos aparecerão aqui.</p></div></td></tr>`}</tbody></table></div></div>
+  <div class="panel"><h3>Sobre o lucro</h3><p>Este relatório não calcula lucro líquido. Para isso, é necessário relacionar o custo real de cada unidade vendida, taxas e despesas. Os valores apresentados são totais registrados, não uma apuração contábil.</p></div>`;
 }
 
 /* CADASTROS */
@@ -354,7 +415,7 @@ if(recordForm)recordForm.addEventListener("submit",e=>{
   saveData();document.getElementById("record-dialog").close();render();
 });
 function deleteRecord(type,id){
-  if(type==="produtos"&&(data.compras.some(c=>(c.items||[]).some(i=>i.productId===id))||data.vendas.some(v=>v.items.some(i=>i.productId===id)))){alert("Este produto aparece em compras ou vendas. Não exclua para preservar o histórico.");return;}
+  if(type==="produtos"&&(data.compras.some(c=>(c.items||[]).some(i=>i.productId===id))||data.vendas.some(v=>v.items.some(i=>i.productId===id))||(data.retiradas||[]).some(r=>r.productId===id))){alert("Este produto aparece em compras ou vendas. Não exclua para preservar o histórico.");return;}
   if(!confirm("Deseja realmente excluir este cadastro?"))return;
   data[type]=data[type].filter(x=>x.id!==id);saveData();render();
 }
@@ -378,12 +439,12 @@ function dashboard(){
 }
 function backupPage(){
   return `<div class="page-intro"><div><h2>Backup e dados</h2><p>Exporte uma cópia dos registros deste navegador ou restaure um arquivo JSON.</p></div></div>
-  <div class="panel"><h3>Baixar backup</h3><p>O arquivo inclui produtos, categorias, clientes, fornecedores, compras, vendas e pagamentos registrados.</p><button class="btn primary" onclick="downloadBackup()">Baixar backup (.json)</button></div>
+  <div class="panel"><h3>Baixar backup</h3><p>O arquivo inclui cadastros, compras, vendas, despesas, retiradas e pagamentos registrados.</p><button class="btn primary" onclick="downloadBackup()">Baixar backup (.json)</button></div>
   <div class="panel"><h3>Restaurar backup</h3><p>A restauração substitui os dados atuais deste navegador. Faça um backup antes.</p><button class="btn secondary" onclick="document.getElementById('backup-file').click()">Selecionar arquivo de backup</button></div>
   <div class="panel"><h3>Dados locais</h3><p>Os dados ficam neste navegador e dispositivo. Limpar os dados do navegador pode apagá-los. Esta versão não possui servidor, sincronização entre dispositivos ou autenticação segura. Não use como único registro do negócio.</p><button class="btn danger" onclick="clearAll()">Apagar todos os dados de teste</button></div>`;
 }
 function downloadBackup(){
-  const payload={app:"Gestão Financeiro & Estoque",version:2,createdAt:new Date().toISOString(),data};
+  const payload={app:"Gestão Financeiro & Estoque",version:3,createdAt:new Date().toISOString(),data};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`backup-gestao-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(a.href);
 }
@@ -394,7 +455,7 @@ if(backupFileInput)backupFileInput.addEventListener("change",async e=>{
     const parsed=JSON.parse(await file.text());
     if(parsed.app!=="Gestão Financeiro & Estoque"||!parsed.data||!Array.isArray(parsed.data.produtos)||!Array.isArray(parsed.data.clientes))throw new Error("Arquivo incompatível");
     if(!confirm("A restauração substituirá todos os dados atuais deste navegador. Deseja continuar?"))return;
-    data={...initial,...parsed.data,vendas:parsed.data.vendas||[]};saveData();render();alert("Backup restaurado.");
+    data={...initial,...parsed.data,vendas:Array.isArray(parsed.data.vendas)?parsed.data.vendas:[],despesas:Array.isArray(parsed.data.despesas)?parsed.data.despesas:[],retiradas:Array.isArray(parsed.data.retiradas)?parsed.data.retiradas:[]};saveData();render();alert("Backup restaurado.");
   }catch(err){alert("Não foi possível restaurar. Verifique se selecionou um backup válido deste sistema.");}
   e.target.value="";
 });

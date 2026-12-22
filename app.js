@@ -154,11 +154,62 @@ function deletePurchase(id){
 }
 function renderStock(root){
   const rows=data.produtos;
-  root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>O estoque aumenta quando a mercadoria é recebida e diminui quando uma venda é confirmada.</p></div><button class="btn primary" onclick="setPage('compras')">Ver compras</button></div>
+  root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>O estoque aumenta quando a mercadoria é recebida e diminui quando uma venda ou retirada é confirmada.</p></div><div><button class="btn" onclick="setPage('compras')">Ver compras</button> <button class="btn primary" onclick="registerOwnUse()">Retirar para uso próprio</button></div></div>
   <div class="stats"><div class="stat"><small>Produtos cadastrados</small><strong>${rows.length}</strong><span>Itens no catálogo</span></div><div class="stat"><small>Unidades disponíveis</small><strong>${rows.reduce((s,p)=>s+(Number(p.estoqueAtual)||0),0)}</strong><span>Mercadorias recebidas</span></div><div class="stat"><small>Unidades a caminho</small><strong>${data.compras.reduce((s,p)=>s+(p.items||[]).reduce((a,i)=>a+Math.max(0,i.quantity-i.received),0),0)}</strong><span>Pedidos não recebidos</span></div></div>
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Disponível</th><th>Estoque mínimo</th><th>Status</th></tr></thead><tbody>${rows.length?rows.map(p=>{const n=Number(p.estoqueAtual)||0,min=Number(p.estoqueMinimo)||0;return `<tr><td>${esc(p.nome)}</td><td>${esc(p.categoria)}</td><td><b>${n}</b></td><td>${min}</td><td><span class="pill">${n<=min?"Estoque baixo":"Normal"}</span></td></tr>`}).join(""):`<tr><td colspan="5"><div class="empty-state"><strong>Nenhum produto cadastrado</strong><p>Cadastre produtos antes de registrar compras.</p></div></td></tr>`}</tbody></table></div>`;
 }
+function registerOwnUse(){
+  if(!data.produtos.length){
+    alert("Cadastre produtos primeiro.");
+    return;
+  }
 
+  const options=data.produtos.map((p,i)=>`${i+1} - ${p.nome} (Estoque: ${p.estoqueAtual||0})`).join("\n");
+  const choice=prompt("Escolha o produto pelo número:\n\n"+options);
+  if(choice===null)return;
+
+  const index=Number(choice)-1;
+  const product=data.produtos[index];
+
+  if(!product){
+    alert("Produto inválido.");
+    return;
+  }
+
+  const quantity=numPrompt("Quantidade retirada:","1");
+  if(quantity===null)return;
+
+  if(!Number.isInteger(quantity)||quantity<=0||quantity>Number(product.estoqueAtual||0)){
+    alert("Quantidade inválida ou estoque insuficiente.");
+    return;
+  }
+
+  const cost=numPrompt("Custo de aquisição por unidade (R$):","0");
+  if(cost===null||cost<0)return;
+
+  const reason=prompt("Observação (opcional):")||"";
+
+  if(!confirm(`Confirmar retirada de ${quantity} unidade(s) de ${product.nome}?`))return;
+
+  product.estoqueAtual=Number(product.estoqueAtual||0)-quantity;
+
+  if(!data.retiradas)data.retiradas=[];
+
+  data.retiradas.push({
+    id:"RET-"+Date.now(),
+    productId:product.id,
+    productName:product.nome,
+    quantity,
+    unitCost:cost,
+    totalCost:quantity*cost,
+    date:new Date().toISOString().slice(0,10),
+    reason
+  });
+
+  saveData();
+  alert("Retirada registrada e estoque atualizado!");
+  render();
+}
 /* VENDAS */
 function renderSales(root){
   const sales=[...data.vendas].sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""));
@@ -191,9 +242,42 @@ function newSale(){
   }
   if(!items.length)return;
   const subtotal=items.reduce((s,i)=>s+i.lineTotal,0);
-  const discount=numPrompt(`Subtotal: ${money(subtotal)}\nInforme o desconto total (R$):`,"0");
-  if(discount===null||!Number.isFinite(discount)||discount<0||discount>subtotal){alert("Desconto inválido.");return;}
-  const total=subtotal-discount;
+  const discount=numPrompt(const discountType = prompt(
+  `Subtotal: ${money(subtotal)}
+
+Digite R para desconto em reais ou P para porcentagem:`,
+  "R"
+);
+
+if (discountType === null) return;
+
+const discountValue = numPrompt(
+  "Informe o valor do desconto:",
+  "0"
+);
+
+if (
+  discountValue === null ||
+  !Number.isFinite(discountValue) ||
+  discountValue < 0
+) {
+  alert("Desconto inválido.");
+  return;
+}
+
+let discount = discountType.toUpperCase() === "P"
+  ? subtotal * discountValue / 100
+  : discountValue;
+
+if (
+  !["R", "P"].includes(discountType.toUpperCase()) ||
+  discount > subtotal
+) {
+  alert("Tipo ou valor de desconto inválido.");
+  return;
+}
+
+const total = subtotal - discount;
   const method=prompt("Forma de pagamento: Pix, Dinheiro, Crédito, Débito, Fiado ou Outro","Pix");
   if(method===null)return;
   const received=numPrompt(`Total da venda: ${money(total)}\nQuanto foi recebido agora? (0 se ficou tudo pendente)` ,method.toLowerCase()==="fiado"?"0":String(total));

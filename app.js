@@ -45,8 +45,8 @@ const configs = {
     ["estoqueMinimo","Estoque mínimo","number",false],["estoqueAtual","Estoque atual","number",false],["descricao","Descrição / observações","textarea",false]
   ],columns:[["nome","Produto"],["categoria","Categoria"],["preco","Preço de venda",v=>money(v)],["estoqueMinimo","Estoque mínimo"],["estoqueAtual","Estoque atual",v=>Number(v||0)]]},
   clientes:{title:"Clientes",singular:"cliente",desc:"Mantenha os dados dos compradores.",fields:[
-    ["nome","Nome do cliente","text",true],["telefone","Telefone / WhatsApp","tel",false],["observacoes","Observações","textarea",false]
-  ],columns:[["nome","Cliente"],["telefone","Telefone"],["observacoes","Observações"]]},
+    ["nome","Nome do cliente","text",true],["telefone","Telefone / WhatsApp","tel",false],["canal","Contato por","channel",true],["observacoes","Observações","textarea",false]
+  ],columns:[["nome","Cliente"],["telefone","Telefone"],["canal","Contato por"],["observacoes","Observações"]]},
   fornecedores:{title:"Fornecedores",singular:"fornecedor",desc:"Registre quem fornece suas mercadorias.",fields:[
     ["nome","Nome do fornecedor","text",true],["telefone","Telefone / contato","tel",false],["observacoes","Observações","textarea",false]
   ],columns:[["nome","Fornecedor"],["telefone","Contato"],["observacoes","Observações"]]}
@@ -409,6 +409,7 @@ function openForm(type,id=null){
   document.getElementById("form-fields").innerHTML=c.fields.map(([key,label,kind,required])=>{
     let control="";
     if(kind==="select")control=`<select name="${key}" ${required?"required":""}><option value="">Selecione</option>${data.categorias.map(cat=>`<option ${record[key]===cat?"selected":""}>${esc(cat)}</option>`).join("")}</select>`;
+    else if(kind==="channel")control=`<select name="${key}" required><option value="">Selecione</option>${["WhatsApp","Instagram"].map(x=>`<option value="${x}" ${record[key]===x?"selected":""}>${x}</option>`).join("")}</select>`;
     else if(kind==="textarea")control=`<textarea name="${key}">${esc(record[key]||"")}</textarea>`;
     else control=`<input name="${key}" type="${kind}" ${kind==="number"?'min="0" step="0.01"':""} value="${esc(record[key]??"")}" ${required?"required":""} ${kind==="number"?'placeholder="0,00"':""}>`;
     return `<div class="field ${kind==="textarea"?"full":""}"><label>${label}${required?" *":""}</label>${control}</div>`;

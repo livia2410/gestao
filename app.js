@@ -132,7 +132,7 @@ function newPurchase(){
 }
 function purchaseDetails(id){
   const p=data.compras.find(x=>x.id===id);if(!p)return;
-  const lines=(p.items||[]).map(i=>`${i.productName}: ${i.quantity} comprada(s), ${i.received} recebida(s), custo com frete ${money(i.realUnitCost)}`).join("\n");
+  const lines=(p.items||[]).map((i,n)=>{const product=data.produtos.find(x=>x.id===i.productId);return `${n+1}. ${i.productName} | Categoria: ${product?.categoria||i.category||"Sem categoria"} | ${i.quantity} comprada(s) | ${i.received||0} recebida(s) | Custo unitário: ${money(i.unitCost)} | Custo com frete: ${money(i.realUnitCost)}`;}).join("\n");
   const pays=(p.installments||[]).map(i=>`Parcela ${i.number}: ${money(i.amount)} — ${i.paid?"Paga":"Pendente"}`).join("\n");
   alert(`Compra ${p.number}\nFornecedor: ${p.supplierName}\nData: ${p.date}\nSubtotal: ${money(p.subtotal)}\nFrete: ${money(p.freight)}\nTotal: ${money(p.total)}\n\nPRODUTOS\n${lines}\n\nPAGAMENTOS (${p.method})\n${pays}`);
 }

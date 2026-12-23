@@ -572,14 +572,18 @@ async function prepareAccount(user){
   setSyncStatus("Sincronizado");setPage("inicio");
 }
 async function signIn(){
-  const email=document.getElementById("auth-email").value.trim(),password=document.getElementById("auth-password").value;
+  const username=document.getElementById("auth-username").value.trim().toLowerCase(),password=document.getElementById("auth-password").value;
   const button=document.getElementById("auth-submit");button.disabled=true;button.textContent="Entrando…";setAuthMessage("");
   try{
-    const {data:result,error}=await window.supabaseClient.auth.signInWithPassword({email,password});
-    if(error)throw error;await prepareAccount(result.user);
+    const {data,error}=await window.supabaseClient.functions.invoke("login-username",{body:{username,password}});
+    if(error)throw error;
+    if(!data?.access_token||!data?.refresh_token)throw new Error("Login inválido");
+    const {data:sessionData,error:sessionError}=await window.supabaseClient.auth.setSession({access_token:data.access_token,refresh_token:data.refresh_token});
+    if(sessionError)throw sessionError;
+    await prepareAccount(sessionData.user);
   }catch(error){
     console.error(error);
-    setAuthMessage(error.message==="Acesso pausado para evitar substituir dados sem sua confirmação."?error.message:"Não foi possível entrar ou sincronizar. Confira o e-mail e a senha e tente novamente.");
+    setAuthMessage(error.message==="Acesso pausado para evitar substituir dados sem sua confirmação."?error.message:"Não foi possível entrar ou sincronizar. Confira o usuário e a senha e tente novamente.");
     if(cloudUser&&!cloudReady)await window.supabaseClient.auth.signOut();
     cloudUser=null;
   }finally{button.disabled=false;button.textContent="Entrar";}

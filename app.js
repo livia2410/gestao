@@ -160,8 +160,8 @@ function editPurchase(id){
   updated.forEach(i=>i.realUnitCost=i.unitCost+(subtotal?(freight*(i.quantity*i.unitCost/subtotal)/i.quantity):0));
   const method=prompt('Forma de pagamento:',p.method||'Pix');if(method===null)return;
   const installments=p.installments||[],parts=Math.max(1,Math.floor(Number(prompt('Quantidade de parcelas:',String(Math.max(1,installments.length))))||1));
-  const wasPaid=installments.length>0&&installments.every(x=>x.paid);
-  const newInstallments=Array.from({length:parts},(_,i)=>({id:installments[i]?.id||crypto.randomUUID(),number:i+1,amount:total/parts,dueDate:installments[i]?.dueDate||date,paid:wasPaid,paidAt:wasPaid?(installments[i]?.paidAt||date):null,method}));
+  
+  const newInstallments=Array.from({length:parts},(_,i)=>({id:installments[i]?.id||crypto.randomUUID(),number:i+1,amount:total/parts,dueDate:installments[i]?.dueDate||date,paid:!!installments[i]?.paid,paidAt:installments[i]?.paidAt||null,method}));
   if(!confirm('Salvar as alterações desta compra? Confira fornecedor, itens, quantidades, custos e pagamentos.'))return;
   p.supplierId=supplier.id;p.supplierName=supplier.nome;p.date=date;p.freight=freight;p.subtotal=subtotal;p.total=total;p.method=method;p.items=updated;p.installments=newInstallments;
   saveData();render();alert('Compra alterada com sucesso.');

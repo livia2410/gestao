@@ -544,15 +544,16 @@ async function prepareAccount(user){
   if(error)throw error;
   const local=loadData(),localHas=hasLocalRecords(local);
   if(row&&row.payload){
-    if(localHas){
-      const useCloud=confirm("Encontramos registros neste navegador e também na nuvem.\n\nOK = usar os dados da nuvem neste navegador.\nCancelar = manter os dados deste navegador.");
-      if(useCloud){data={...initial,...row.payload};localStorage.setItem(STORAGE_KEY,JSON.stringify(data));}
-      else{
-        const replaceCloud=confirm("Deseja enviar os dados deste navegador para a nuvem e substituir a cópia que está lá? Faça isso somente se tiver certeza.");
-        if(!replaceCloud)throw new Error("Acesso pausado para evitar substituir dados sem sua confirmação.");
-        data=local;await saveCloudSnapshot();
-      }
-    }else{data={...initial,...row.payload};localStorage.setItem(STORAGE_KEY,JSON.stringify(data));}
+    const cloud={...initial,...row.payload};
+    const localMatchesCloud=JSON.stringify(local)===JSON.stringify(cloud);
+    if(localHas && !localMatchesCloud){
+      const useCloud=confirm("Há diferenças entre os dados deste navegador e os dados salvos na nuvem.\\n\\nOK = usar a cópia da nuvem.\\nCancelar = manter os dados deste navegador e enviar uma cópia para a nuvem.");
+      if(useCloud){data=cloud;localStorage.setItem(STORAGE_KEY,JSON.stringify(data));}
+      else{data=local;await saveCloudSnapshot();}
+    }else{
+      data=cloud;
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+    }
   }else{
     data=local;
     if(localHas){

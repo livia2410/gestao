@@ -93,7 +93,7 @@ function purchaseRows(rows){
     const items=p.items||[], payments=p.installments||[];
     const units=items.reduce((s,i)=>s+(Number(i.quantity)||0),0),got=items.reduce((s,i)=>s+(Number(i.received)||0),0);
     const pay=payments.length&&payments.every(x=>x.paid)?"Quitada":payments.some(x=>x.paid)?"Parcial":"Pendente";
-    return `<tr><td><b>${esc(p.number||"Compra")}</b><br><span class="muted">${units} unidade(s)</span></td><td>${esc(p.supplierName||"—")}</td><td>${p.date?new Date(p.date+"T12:00:00").toLocaleDateString("pt-BR"):"—"}</td><td>${money(p.total)}</td><td><span class="pill">${got}/${units} recebidas</span></td><td><span class="pill">${pay}</span></td><td><div class="row-actions"><button class="text-btn" onclick="purchaseDetails('${p.id}')">Detalhes</button><button class="text-btn" onclick="receivePurchase('${p.id}')">Receber</button><button class="text-btn" onclick="deletePurchase('${p.id}')">Excluir</button></div></td></tr>`;
+    return `<tr><td><b>${esc(p.number||"Compra")}</b><br><span class="muted">${units} unidade(s)</span></td><td>${esc(p.supplierName||"—")}</td><td>${p.date?new Date(p.date+"T12:00:00").toLocaleDateString("pt-BR"):"—"}</td><td>${money(p.total)}</td><td><span class="pill">${got}/${units} recebidas</span></td><td><span class="pill">${pay}</span></td><td><div class="row-actions"><button class="text-btn" onclick="purchaseDetails('${p.id}')">Detalhes</button><button class="text-btn" onclick="editPurchase('${p.id}')">Alterar</button><button class="text-btn" onclick="receivePurchase('${p.id}')">Receber</button><button class="text-btn" onclick="deletePurchase('${p.id}')">Excluir</button></div></td></tr>`;
   }).join("");
 }
 function filterPurchases(q){

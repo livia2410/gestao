@@ -107,7 +107,7 @@ function newPurchase(){
   const supplierIndex=Number(prompt("Escolha o número do fornecedor:\n"+supplierOptions))-1;
   const supplier=data.fornecedores[supplierIndex];if(!supplier)return;
   const date=prompt("Data da compra (AAAA-MM-DD):",new Date().toISOString().slice(0,10));if(!date)return;
-  const itemOptions=data.produtos.map((p,i)=>`${i+1}. ${p.nome}`).join("\n");
+  const itemOptions=data.produtos.map((p,i)=>`${i+1}. ${p.nome} | Categoria: ${p.categoria||"Sem categoria"} | Estoque: ${Number(p.estoqueAtual)||0}`).join("\n");
   const items=[];let addMore=true;
   while(addMore){
     const index=Number(prompt("Escolha o número do produto:\n"+itemOptions))-1;

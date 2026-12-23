@@ -154,6 +154,15 @@ function editPurchase(id){
     if(!Number.isInteger(quantity)||quantity<(old.received||0)||!Number.isFinite(unitCost)||unitCost<0){alert('Quantidade ou custo inválido.');return;}
     updated.push({...old,quantity,unitCost,productName:prod?.nome||old.productName});
   }
+  const catalog=data.produtos.map((x,i)=>(i+1)+'. '+x.nome+' | Categoria: '+(x.categoria||'Sem categoria')).join('\n');
+  while(confirm('Deseja adicionar outro produto a esta compra?')){
+    const choice=prompt('Escolha o produto pelo número:\n'+catalog);if(choice===null)break;
+    const product=data.produtos[Number(choice)-1];if(!product){alert('Produto inválido.');continue;}
+    const quantity=numPrompt('Quantidade de '+product.nome+':','1');if(quantity===null)break;
+    const unitCost=numPrompt('Custo unitário de '+product.nome+' (R$):','0');if(unitCost===null)break;
+    if(!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitCost)||unitCost<0){alert('Quantidade ou custo inválido.');continue;}
+    updated.push({productId:product.id,productName:product.nome,quantity,received:0,unitCost,realUnitCost:unitCost});
+  }
   if(!updated.length){alert('A compra precisa ter pelo menos um produto.');return;}
   const freight=numPrompt('Frete (R$):',String(p.freight||0));if(freight===null||!Number.isFinite(freight)||freight<0)return;
   const subtotal=updated.reduce((sum,i)=>sum+i.quantity*i.unitCost,0),total=subtotal+freight;

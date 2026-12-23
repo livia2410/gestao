@@ -298,42 +298,37 @@ function newSale(){
   }
   if(!items.length)return;
   const subtotal=items.reduce((s,i)=>s+i.lineTotal,0);
-  
-  const discountType = prompt(`Subtotal: ${money(subtotal)}
 
-Digite R para desconto em reais ou P para porcentagem:`,
-  "R"
-);
+  let discountType=null;
+  let discountValue=0;
+  let discount=0;
 
-if (discountType === null) return;
+  if(confirm(`Subtotal: ${money(subtotal)}
 
-const discountValue = numPrompt(
-  "Informe o valor do desconto:",
-  "0"
-);
+Deseja conceder desconto nesta venda?`)){
+    discountType=prompt("Digite R para desconto em reais ou P para porcentagem:","R");
+    if(discountType===null)return;
+    discountType=discountType.trim().toUpperCase();
 
-if (
-  discountValue === null ||
-  !Number.isFinite(discountValue) ||
-  discountValue < 0
-) {
-  alert("Desconto inválido.");
-  return;
-}
+    if(!["R","P"].includes(discountType)){
+      alert("Tipo de desconto inválido. Digite R ou P.");
+      return;
+    }
 
-let discount = discountType.toUpperCase() === "P"
-  ? subtotal * discountValue / 100
-  : discountValue;
+    discountValue=numPrompt("Informe o valor do desconto:","0");
+    if(discountValue===null||!Number.isFinite(discountValue)||discountValue<0){
+      alert("Desconto inválido.");
+      return;
+    }
 
-if (
-  !["R", "P"].includes(discountType.toUpperCase()) ||
-  discount > subtotal
-) {
-  alert("Tipo ou valor de desconto inválido.");
-  return;
-}
+    discount=discountType==="P"?subtotal*discountValue/100:discountValue;
+    if(discount>subtotal){
+      alert("O desconto não pode ser maior que o valor da venda.");
+      return;
+    }
+  }
 
-const total = subtotal - discount;
+  const total=subtotal-discount;
   const discountReason=discount>0?(prompt("Motivo do desconto (opcional):")||""):"";
   const method=prompt("Forma de pagamento: Pix, Dinheiro, Crédito, Débito, Fiado ou Outro","Pix");
   if(method===null)return;

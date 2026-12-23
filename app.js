@@ -136,6 +136,36 @@ function purchaseDetails(id){
   const pays=(p.installments||[]).map(i=>`Parcela ${i.number}: ${money(i.amount)} — ${i.paid?"Paga":"Pendente"}`).join("\n");
   alert(`Compra ${p.number}\nFornecedor: ${p.supplierName}\nData: ${p.date}\nSubtotal: ${money(p.subtotal)}\nFrete: ${money(p.freight)}\nTotal: ${money(p.total)}\n\nPRODUTOS\n${lines}\n\nPAGAMENTOS (${p.method})\n${pays}`);
 }
+function editPurchase(id){
+  const p=data.compras.find(x=>x.id===id);if(!p)return;
+  const supplierOptions=data.fornecedores.map((x,i)=>(i+1)+'. '+x.nome).join('\n');
+  const supplierChoice=prompt('Alterar fornecedor (número):\n'+supplierOptions,String(Math.max(0,data.fornecedores.findIndex(x=>x.id===p.supplierId))+1));
+  if(supplierChoice===null)return;
+  const supplier=data.fornecedores[Number(supplierChoice)-1];if(!supplier){alert('Fornecedor inválido.');return;}
+  const date=prompt('Data da compra (AAAA-MM-DD):',p.date||'');if(!date)return;
+  const updated=[];
+  for(let n=0;n<(p.items||[]).length;n++){
+    const old=p.items[n],prod=data.produtos.find(x=>x.id===old.productId);
+    const label=(n+1)+'. '+old.productName+' | Categoria: '+(prod?.categoria||old.category||'Sem categoria')+' | Recebido: '+(old.received||0);
+    const keep=confirm(label+'\n\nOK = manter/editar este item; Cancelar = remover (se ainda não recebido).');
+    if(!keep){if((old.received||0)>0){alert('Este item já teve recebimento e não pode ser removido.');return;}continue;}
+    const quantity=numPrompt('Quantidade total de '+old.productName+' (mínimo '+(old.received||0)+' já recebida):',String(old.quantity));if(quantity===null)return;
+    const unitCost=numPrompt('Custo unitário de '+old.productName+' (R$):',String(old.unitCost||0));if(unitCost===null)return;
+    if(!Number.isInteger(quantity)||quantity<(old.received||0)||!Number.isFinite(unitCost)||unitCost<0){alert('Quantidade ou custo inválido.');return;}
+    updated.push({...old,quantity,unitCost,productName:prod?.nome||old.productName});
+  }
+  if(!updated.length){alert('A compra precisa ter pelo menos um produto.');return;}
+  const freight=numPrompt('Frete (R$):',String(p.freight||0));if(freight===null||!Number.isFinite(freight)||freight<0)return;
+  const subtotal=updated.reduce((sum,i)=>sum+i.quantity*i.unitCost,0),total=subtotal+freight;
+  updated.forEach(i=>i.realUnitCost=i.unitCost+(subtotal?(freight*(i.quantity*i.unitCost/subtotal)/i.quantity):0));
+  const method=prompt('Forma de pagamento:',p.method||'Pix');if(method===null)return;
+  const installments=p.installments||[],parts=Math.max(1,Math.floor(Number(prompt('Quantidade de parcelas:',String(Math.max(1,installments.length))))||1));
+  const wasPaid=installments.length>0&&installments.every(x=>x.paid);
+  const newInstallments=Array.from({length:parts},(_,i)=>({id:installments[i]?.id||crypto.randomUUID(),number:i+1,amount:total/parts,dueDate:installments[i]?.dueDate||date,paid:wasPaid,paidAt:wasPaid?(installments[i]?.paidAt||date):null,method}));
+  if(!confirm('Salvar as alterações desta compra? Confira fornecedor, itens, quantidades, custos e pagamentos.'))return;
+  p.supplierId=supplier.id;p.supplierName=supplier.nome;p.date=date;p.freight=freight;p.subtotal=subtotal;p.total=total;p.method=method;p.items=updated;p.installments=newInstallments;
+  saveData();render();alert('Compra alterada com sucesso.');
+}
 function receivePurchase(id){
   const p=data.compras.find(x=>x.id===id);if(!p)return;
   const pending=(p.items||[]).filter(i=>i.received<i.quantity);

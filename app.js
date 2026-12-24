@@ -33,13 +33,17 @@ function saveData(){
 }
 function money(v){ return Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}); }
 function esc(v=""){ return String(v).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function parseLocalizedNumber(raw){
+  let text=String(raw??"").trim().replace(/R\$|\s/g,"");
+  if(!text)return 0;
+  if(text.includes(",")) text=text.replace(/\./g,"").replace(",",".");
+  else if((text.match(/\./g)||[]).length>1 || /^-?\d{1,3}(\.\d{3})+$/.test(text)) text=text.replace(/\./g,"");
+  return Number(text);
+}
 function numPrompt(message, fallback="0"){
   const raw=prompt(message,fallback);
   if(raw===null)return null;
-  let text=String(raw).trim().replace(/R\$|\s/g,"");
-  if(text.includes(",")) text=text.replace(/\./g,"").replace(",",".");
-  else if((text.match(/\./g)||[]).length>1 || /^-?\d{1,3}(\.\d{3})+$/.test(text)) text=text.replace(/\./g,"");
-  const value=Number(text);
+  const value=parseLocalizedNumber(raw);
   return Number.isFinite(value)?value:NaN;
 }
 const configs = {
@@ -514,7 +518,8 @@ function openForm(type,id=null){
     if(kind==="select")control=`<select name="${key}" ${required?"required":""}><option value="">Selecione</option>${data.categorias.map(cat=>`<option ${record[key]===cat?"selected":""}>${esc(cat)}</option>`).join("")}</select>`;
     else if(kind==="channel")control=`<select name="${key}" required><option value="">Selecione</option>${["WhatsApp","Instagram"].map(x=>`<option value="${x}" ${record[key]===x?"selected":""}>${x}</option>`).join("")}</select>`;
     else if(kind==="textarea")control=`<textarea name="${key}">${esc(record[key]||"")}</textarea>`;
-    else control=`<input name="${key}" type="${kind}" ${kind==="number"?'min="0" step="0.01"':""} value="${esc(record[key]??"")}" ${required?"required":""} ${kind==="number"?'placeholder="0,00"':""}>`;
+    else if(kind==="number")control=`<input name="${key}" type="text" inputmode="decimal" autocomplete="off" value="${esc(record[key]??"")}" ${required?"required":""} placeholder="0,00">`;
+    else control=`<input name="${key}" type="${kind}" value="${esc(record[key]??"")}" ${required?"required":""}>`;
     return `<div class="field ${kind==="textarea"?"full":""}"><label>${label}${required?" *":""}</label>${control}</div>`;
   }).join("");
   document.getElementById("record-dialog").showModal();
@@ -523,7 +528,7 @@ const recordForm=document.getElementById("record-form");
 if(recordForm)recordForm.addEventListener("submit",e=>{
   e.preventDefault();if(!editing)return;
   const c=configs[editing.type],form=new FormData(e.currentTarget),obj={};
-  c.fields.forEach(([key,,kind])=>{const val=form.get(key)||"";obj[key]=kind==="number"?(Number(String(val).replace(",","."))||0):String(val).trim();});
+  c.fields.forEach(([key,,kind])=>{const val=form.get(key)||"";obj[key]=kind==="number"?parseLocalizedNumber(val):String(val).trim();if(kind==="number"&&!Number.isFinite(obj[key]))obj[key]=0;});
   if(editing.id){const i=data[editing.type].findIndex(x=>x.id===editing.id);data[editing.type][i]={...data[editing.type][i],...obj};}
   else data[editing.type].push({id:crypto.randomUUID(),createdAt:new Date().toISOString(),...obj});
   saveData();document.getElementById("record-dialog").close();render();

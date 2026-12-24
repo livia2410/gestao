@@ -74,6 +74,20 @@ function render(){
   root.innerHTML=`<div class="empty-state"><strong>Módulo não encontrado</strong></div>`;
 }
 
+
+function averageProductCost(productId){
+  const entries=(data.compras||[]).flatMap(p=>(p.items||[]).filter(i=>i.productId===productId).map(i=>({
+    qty:Number(i.received)>0?Number(i.received):Number(i.quantity)||0,
+    cost:Number(i.realUnitCost)>0?Number(i.realUnitCost):(Number(i.unitCost)||0)
+  }))).filter(x=>x.qty>0);
+  const qty=entries.reduce((a,x)=>a+x.qty,0);
+  return qty?entries.reduce((a,x)=>a+x.qty*x.cost,0)/qty:0;
+}
+function productCostLabel(productId){
+  const cost=averageProductCost(productId);
+  return cost>0?money(cost):"custo não cadastrado";
+}
+
 /* COMPRAS E ESTOQUE */
 function renderPurchases(root){
   const purchases=[...data.compras].sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""));
@@ -282,74 +296,76 @@ function newSale(){
   const customerIndex=Number(prompt("Escolha o cliente:\n"+customerOptions,"0"));
   if(!Number.isInteger(customerIndex)||customerIndex<0||customerIndex>data.clientes.length)return;
   const customer=customerIndex===0?null:data.clientes[customerIndex-1];
-  const productOptions=data.produtos.map((p,i)=>`${i+1}. ${p.nome} — ${money(p.preco)} (estoque: ${Number(p.estoqueAtual)||0})`).join("\n");
   const items=[];let more=true;
   while(more){
-    const index=Number(prompt("Escolha o produto:\n"+productOptions))-1;
-    const product=data.produtos[index];if(!product)break;
-    const quantity=numPrompt(`Quantidade de ${product.nome}:`,"1");
-    if(quantity===null)break;
+    const search=prompt("Digite o nome ou parte do nome do produto que deseja vender:");
+    if(search===null)return;
+    const matches=data.produtos.filter(p=>p.nome.toLowerCase().includes(search.trim().toLowerCase()));
+    if(!matches.length){alert("Nenhum produto encontrado. Tente outro trecho do nome.");continue;}
+    const productOptions=matches.map((p,i)=>`${i+1}. ${p.nome} | ${money(p.preco)} | Estoque: ${Number(p.estoqueAtual)||0} | Custo médio: ${productCostLabel(p.id)}`).join("\n");
+    const index=Number(prompt("Selecione o produto pelo número. Os nomes e detalhes aparecem abaixo:\n\n"+productOptions))-1;
+    const product=matches[index];if(!product)continue;
+    const quantity=numPrompt(`Quantidade de ${product.nome}:\nPreço de venda: ${money(product.preco)}\nCusto médio com frete: ${productCostLabel(product.id)}`,"1");
+    if(quantity===null)return;
     const available=Number(product.estoqueAtual)||0;
     if(!Number.isInteger(quantity)||quantity<1){alert("Quantidade inválida.");continue;}
-    const already=items.filter(i=>i.productId===product.id).reduce((s,i)=>s+i.quantity,0);
+    const already=items.filter(i=>i.productId===product.id).reduce((sum,i)=>sum+i.quantity,0);
     if(quantity+already>available){alert(`Estoque insuficiente de ${product.nome}. Disponível: ${available}.`);continue;}
-    items.push({productId:product.id,productName:product.nome,quantity,unitPrice:Number(product.preco)||0,lineTotal:quantity*(Number(product.preco)||0)});
+    const unitCost=averageProductCost(product.id);
+    items.push({productId:product.id,productName:product.nome,quantity,unitPrice:Number(product.preco)||0,lineTotal:quantity*(Number(product.preco)||0),unitCost,costTotal:quantity*unitCost});
     more=confirm("Deseja adicionar outro produto nesta venda?");
   }
   if(!items.length)return;
-  const subtotal=items.reduce((s,i)=>s+i.lineTotal,0);
-
-  let discountType=null;
-  let discountValue=0;
-  let discount=0;
-
-  if(confirm(`Subtotal: ${money(subtotal)}
-
-Deseja conceder desconto nesta venda?`)){
+  const packagingChoice=prompt("Embalagem usada nesta venda:\n0 - Sem sacola\n1 - Sacola comum (R$ 1,21)\n2 - Sacola com laço (R$ 3,50)","1");
+  if(packagingChoice===null)return;
+  const packagingTypes={"0":{name:"Sem sacola",unitCost:0},"1":{name:"Comum",unitCost:1.21},"2":{name:"Com laço",unitCost:3.50}};
+  const packaging=packagingTypes[packagingChoice.trim()];
+  if(!packaging){alert("Escolha de embalagem inválida.");return;}
+  let packagingQty=0;
+  if(packaging.unitCost>0){
+    packagingQty=numPrompt("Quantas sacolas foram usadas nesta venda? (normalmente 1)","1");
+    if(packagingQty===null)return;
+    if(!Number.isInteger(packagingQty)||packagingQty<1){alert("Quantidade de sacolas inválida.");return;}
+  }
+  const packagingCost=packaging.unitCost*packagingQty;
+  const subtotal=items.reduce((sum,i)=>sum+i.lineTotal,0);
+  let discountType=null,discountValue=0,discount=0;
+  if(confirm(`Subtotal: ${money(subtotal)}\n\nDeseja conceder desconto nesta venda?`)){
     discountType=prompt("Digite R para desconto em reais ou P para porcentagem:","R");
     if(discountType===null)return;
     discountType=discountType.trim().toUpperCase();
-
-    if(!["R","P"].includes(discountType)){
-      alert("Tipo de desconto inválido. Digite R ou P.");
-      return;
-    }
-
+    if(!["R","P"].includes(discountType)){alert("Tipo de desconto inválido. Digite R ou P.");return;}
     discountValue=numPrompt("Informe o valor do desconto:","0");
-    if(discountValue===null||!Number.isFinite(discountValue)||discountValue<0){
-      alert("Desconto inválido.");
-      return;
-    }
-
+    if(discountValue===null||!Number.isFinite(discountValue)||discountValue<0){alert("Desconto inválido.");return;}
     discount=discountType==="P"?subtotal*discountValue/100:discountValue;
-    if(discount>subtotal){
-      alert("O desconto não pode ser maior que o valor da venda.");
-      return;
-    }
+    if(discount>subtotal){alert("O desconto não pode ser maior que o valor da venda.");return;}
   }
-
   const total=subtotal-discount;
   const discountReason=discount>0?(prompt("Motivo do desconto (opcional):")||""):"";
   const method=prompt("Forma de pagamento: Pix, Dinheiro, Crédito, Débito, Fiado ou Outro","Pix");
   if(method===null)return;
-  const received=numPrompt(`Total da venda: ${money(total)}\nQuanto foi recebido agora? (0 se ficou tudo pendente)` ,method.toLowerCase()==="fiado"?"0":String(total));
+  const received=numPrompt(`Total da venda: ${money(total)}\nQuanto foi recebido agora? (0 se ficou tudo pendente)`,method.toLowerCase()==="fiado"?"0":String(total));
   if(received===null||!Number.isFinite(received)||received<0||received>total){alert("Valor recebido inválido.");return;}
-  if(!confirm(`Confirmar venda de ${money(total)}?\nRecebido: ${money(received)}\nPendente: ${money(total-received)}\nO estoque será atualizado.`))return;
+  if(!confirm(`Confirmar venda de ${money(total)}?\nEmbalagem: ${packaging.name} x ${packagingQty} = ${money(packagingCost)}\nRecebido: ${money(received)}\nPendente: ${money(total-received)}\nO estoque será atualizado.`))return;
   for(const item of items){
     const p=data.produtos.find(x=>x.id===item.productId);
     if(!p||(Number(p.estoqueAtual)||0)<item.quantity){alert(`Estoque alterado durante o registro. Venda cancelada: ${item.productName}.`);return;}
   }
   items.forEach(item=>{const p=data.produtos.find(x=>x.id===item.productId);p.estoqueAtual=(Number(p.estoqueAtual)||0)-item.quantity;});
   const today=new Date().toISOString().slice(0,10);
-  const sale={id:crypto.randomUUID(),number:"VD-"+String(Date.now()).slice(-7),customerId:customer?.id||null,customerName:customer?.nome||"Venda avulsa",date:today,items,subtotal,discount,total,method,received,pending:total-received,createdAt:new Date().toISOString()};
+  const sale={id:crypto.randomUUID(),number:"VD-"+String(Date.now()).slice(-7),customerId:customer?.id||null,customerName:customer?.nome||"Venda avulsa",date:today,items,subtotal,discount,total,method,received,pending:total-received,packagingType:packaging.name,packagingQty,packagingUnitCost:packaging.unitCost,packagingCost,createdAt:new Date().toISOString()};
   data.vendas.push(sale);
   if(discount>0){if(!data.descontos)data.descontos=[];data.descontos.push({id:"DESC-"+Date.now(),saleId:sale.id,saleNumber:sale.number,customerName:sale.customerName,date:today,type:discountType.toUpperCase(),value:discountValue,amount:discount,reason:discountReason});}
   saveData();render();alert("Venda registrada e estoque atualizado.");
 }
 function saleDetails(id){
-  const s=data.vendas.find(x=>x.id===id);if(!s)return;
-  const lines=s.items.map(i=>`${i.productName}: ${i.quantity} x ${money(i.unitPrice)} = ${money(i.lineTotal)}`).join("\n");
-  alert(`Venda ${s.number}\nCliente: ${s.customerName}\nData: ${s.date}\n\n${lines}\n\nSubtotal: ${money(s.subtotal)}\nDesconto: ${money(s.discount)}\nTotal: ${money(s.total)}\nForma: ${s.method}\nRecebido: ${money(s.received)}\nPendente: ${money(s.pending)}`);
+  const sale=data.vendas.find(x=>x.id===id);if(!sale)return;
+  const lines=(sale.items||[]).map(i=>{
+    const unitCost=Number(i.unitCost)||0;
+    const costTotal=Number(i.costTotal)||((Number(i.quantity)||0)*unitCost);
+    return `${i.productName}: ${i.quantity} x ${money(i.unitPrice)} = ${money(i.lineTotal)} | Custo unitário: ${unitCost?money(unitCost):"não registrado"} | Custo total: ${unitCost?money(costTotal):"não registrado"}`;
+  }).join("\n");
+  alert(`Venda ${sale.number}\nCliente: ${sale.customerName}\nData: ${sale.date}\n\nPRODUTOS\n${lines}\n\nEmbalagem: ${sale.packagingType||"Não informada"} x ${Number(sale.packagingQty)||0} = ${money(sale.packagingCost||0)}\nSubtotal: ${money(sale.subtotal)}\nDesconto: ${money(sale.discount)}\nTotal: ${money(sale.total)}\nForma: ${sale.method}\nRecebido: ${money(sale.received)}\nPendente: ${money(sale.pending)}`);
 }
 function renderReceivables(root){
   const rows=data.vendas.filter(s=>(Number(s.pending)||0)>0);
@@ -406,19 +422,41 @@ function renderPayables(root){
 }
 function payPurchaseInstallment(pid,iid){const p=data.compras.find(x=>x.id===pid),i=p?.installments?.find(x=>x.id===iid);if(!i)return;if(!confirm("Confirmar pagamento de "+money(i.amount)+" da compra "+p.number+"?"))return;i.paid=true;i.paidAt=new Date().toISOString().slice(0,10);saveData();render();}
 function renderReports(root){
- const sales=data.vendas||[],total=sales.reduce((a,v)=>a+(Number(v.total)||0),0),discount=(data.descontos||[]).reduce((a,d)=>a+(Number(d.amount)||0),0),buy=data.compras.reduce((a,p)=>a+(Number(p.total)||0),0),expenses=(data.despesas||[]).reduce((a,e)=>a+(Number(e.amount)||0),0),use=(data.retiradas||[]).reduce((a,r)=>a+(Number(r.totalCost)||0),0);
- const products={};sales.forEach(v=>(v.items||[]).forEach(i=>{const k=i.productId||i.productName;products[k]=products[k]||{name:i.productName,qty:0,revenue:0};products[k].qty+=Number(i.quantity)||0;products[k].revenue+=Number(i.lineTotal)||0;}));
- const top=Object.values(products).sort((a,b)=>b.qty-a.qty).slice(0,10),low=data.produtos.filter(p=>(Number(p.estoqueAtual)||0)<=(Number(p.estoqueMinimo)||0));
- root.innerHTML=`<div class="page-intro"><div><h2>Relatórios</h2><p>Indicadores calculados com os dados registrados.</p></div><button class="btn" onclick="downloadBackup()">Exportar backup</button></div>
- <div class="stats"><div class="stat"><small>Vendas líquidas</small><strong>${money(total)}</strong><span>${sales.length} venda(s)</span></div><div class="stat"><small>Descontos concedidos</small><strong>${money(discount)}</strong><span>Registrados nas vendas</span></div><div class="stat"><small>Compras</small><strong>${money(buy)}</strong><span>Inclui frete</span></div><div class="stat"><small>Despesas manuais</small><strong>${money(expenses)}</strong><span>Pagas e pendentes</span></div></div>
- <div class="page-intro" style="margin-top:24px"><div><h2>Produtos mais vendidos</h2><p>Ordenados por quantidade.</p></div></div>
- <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Quantidade</th><th>Valor dos itens</th></tr></thead><tbody>${top.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.qty}</td><td>${money(p.revenue)}</td></tr>`).join("")||`<tr><td colspan="3">Ainda não há vendas.</td></tr>`}</tbody></table></div>
+ const sales=data.vendas||[];
+ const revenue=sales.reduce((sum,v)=>sum+(Number(v.total)||0),0);
+ const manualExpenses=(data.despesas||[]).reduce((sum,e)=>sum+(Number(e.amount)||0),0);
+ const ownUse=(data.retiradas||[]).reduce((sum,r)=>sum+(Number(r.totalCost)||0),0);
+ const months=[...new Set(sales.map(v=>(v.date||"").slice(0,7)).filter(Boolean))];
+ const fuelReserve=months.length*30;
+ let goodsCost=0,packagingCost=0,estimatedCount=0;
+ const productRows={};
+ sales.forEach(v=>(v.items||[]).forEach(i=>{
+   const qty=Number(i.quantity)||0;
+   let unitCost=Number(i.unitCost)||0;
+   if(!unitCost){unitCost=averageProductCost(i.productId);if(unitCost>0)estimatedCount+=qty;}
+   const itemCost=Number(i.costTotal)>0?Number(i.costTotal):qty*unitCost;
+   goodsCost+=itemCost;
+   const key=i.productId||i.productName;
+   productRows[key]=productRows[key]||{name:i.productName,qty:0,revenue:0,cost:0};
+   productRows[key].qty+=qty;productRows[key].revenue+=Number(i.lineTotal)||0;productRows[key].cost+=itemCost;
+ }));
+ sales.forEach(v=>{packagingCost+=Number(v.packagingCost)||0;});
+ const grossProfit=revenue-goodsCost-packagingCost;
+ const netProfit=grossProfit-manualExpenses-fuelReserve-ownUse;
+ const top=Object.values(productRows).sort((a,b)=>b.qty-a.qty).slice(0,10);
+ const low=data.produtos.filter(p=>(Number(p.estoqueAtual)||0)<=(Number(p.estoqueMinimo)||0));
+ const costs=data.produtos.map(p=>({name:p.nome,cost:averageProductCost(p.id)})).sort((a,b)=>a.name.localeCompare(b.name));
+ root.innerHTML=`<div class="page-intro"><div><h2>Relatórios</h2><p>Lucro estimado com base nas vendas, custos cadastrados e despesas informadas.</p></div><button class="btn" onclick="downloadBackup()">Exportar backup</button></div>
+ <div class="stats"><div class="stat"><small>Faturamento líquido</small><strong>${money(revenue)}</strong><span>Vendas após descontos</span></div><div class="stat"><small>Custo dos produtos</small><strong>${money(goodsCost)}</strong><span>Mercadorias efetivamente vendidas</span></div><div class="stat"><small>Lucro bruto estimado</small><strong>${money(grossProfit)}</strong><span>Após mercadoria e embalagem</span></div><div class="stat"><small>Lucro após despesas</small><strong>${money(netProfit)}</strong><span>Inclui gasolina e retiradas</span></div></div>
+ <div class="panel"><h3>Composição do resultado</h3><p>Faturamento: <b>${money(revenue)}</b><br>Custo das mercadorias vendidas: <b>− ${money(goodsCost)}</b><br>Embalagens usadas nas vendas: <b>− ${money(packagingCost)}</b><br>Despesas manuais registradas: <b>− ${money(manualExpenses)}</b><br>Reserva de gasolina: <b>− ${money(fuelReserve)}</b> (${months.length} mês(es) com vendas × R$ 30,00)<br>Retiradas para uso próprio: <b>− ${money(ownUse)}</b></p><p><b>Lucro estimado após esses custos: ${money(netProfit)}</b></p><p>Vendas antigas sem custo salvo usam uma estimativa baseada no custo médio das compras registradas. ${estimatedCount?estimatedCount+" unidade(s) foram calculadas por estimativa.":""} Para vendas novas, o custo é guardado no momento da venda. Compras de estoque não são descontadas todas de uma vez; só entra no cálculo o custo dos itens vendidos.</p></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Custo médio de aquisição por produto</h2><p>Inclui o frete rateado das compras registradas; embalagem aparece separada em cada venda.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Custo médio por unidade</th><th>Preço de venda</th><th>Diferença antes de embalagem</th></tr></thead><tbody>${costs.map(c=>{const p=data.produtos.find(x=>x.nome===c.name);const price=Number(p?.preco)||0;return `<tr><td>${esc(c.name)}</td><td>${c.cost?money(c.cost):"Sem custo cadastrado"}</td><td>${money(price)}</td><td>${c.cost?money(price-c.cost):"—"}</td></tr>`;}).join("")||`<tr><td colspan="4">Nenhum produto cadastrado.</td></tr>`}</tbody></table></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Produtos mais vendidos</h2><p>Quantidade, faturamento dos itens e custo estimado.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Quantidade</th><th>Valor dos itens</th><th>Custo</th><th>Margem estimada</th></tr></thead><tbody>${top.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.qty}</td><td>${money(p.revenue)}</td><td>${money(p.cost)}</td><td>${money(p.revenue-p.cost)}</td></tr>`).join("")||`<tr><td colspan="5">Ainda não há vendas.</td></tr>`}</tbody></table></div>
  <div class="page-intro" style="margin-top:24px"><div><h2>Estoque baixo</h2><p>Produtos no limite ou abaixo do mínimo.</p></div></div>
  <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Disponível</th><th>Mínimo</th></tr></thead><tbody>${low.map(p=>`<tr><td>${esc(p.nome)}</td><td>${Number(p.estoqueAtual)||0}</td><td>${Number(p.estoqueMinimo)||0}</td></tr>`).join("")||`<tr><td colspan="3">Nenhum produto com estoque baixo.</td></tr>`}</tbody></table></div>
- <div class="panel"><h3>Retiradas para uso próprio</h3><p>Custo informado das retiradas: <b>${money(use)}</b>. Valor apresentado separadamente das vendas.</p></div>
- <div class="panel"><h3>Sobre o lucro</h3><p>Não apresentamos lucro líquido automático, pois taxas, custos e despesas precisam estar completos e corretamente registrados. Estes indicadores são gerenciais, não um demonstrativo contábil.</p></div>`;
+ <div class="panel"><h3>Observação sobre o cálculo</h3><p>Este é um controle gerencial estimado, não um demonstrativo contábil. O resultado depende de registrar corretamente custos de compra, fretes, embalagens e despesas. A reserva de gasolina é aplicada uma vez por mês em cada mês com vendas.</p></div>`;
 }
-
 /* CADASTROS */
 function renderCrud(root,type){
   const c=configs[type],rows=data[type];

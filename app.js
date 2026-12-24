@@ -146,16 +146,39 @@ function newPurchase(){
 }
 function purchaseDetails(id){
   const p=data.compras.find(x=>x.id===id);if(!p)return;
-  const lines=(p.items||[]).map((i,n)=>{const product=data.produtos.find(x=>x.id===i.productId);return `${n+1}. ${i.productName} | Categoria: ${product?.categoria||i.category||"Sem categoria"} | ${i.quantity} comprada(s) | ${i.received||0} recebida(s) | Custo unitário: ${money(i.unitCost)} | Custo com frete: ${money(i.realUnitCost)}`;}).join("\n");
-  const pays=(p.installments||[]).map(i=>`Parcela ${i.number}: ${money(i.amount)} — ${i.paid?"Paga":"Pendente"}`).join("\n");
-  alert(`Compra ${p.number}\nFornecedor: ${p.supplierName}\nData: ${p.date}\nSubtotal: ${money(p.subtotal)}\nFrete: ${money(p.freight)}\nTotal: ${money(p.total)}\n\nPRODUTOS\n${lines}\n\nPAGAMENTOS (${p.method})\n${pays}`);
+  const items=p.items||[],payments=p.installments||[];
+  const received=items.reduce((sum,i)=>sum+(Number(i.received)||0),0);
+  const units=items.reduce((sum,i)=>sum+(Number(i.quantity)||0),0);
+  let dialog=document.getElementById("purchase-detail-dialog");
+  if(!dialog){
+    dialog=document.createElement("dialog");dialog.id="purchase-detail-dialog";
+    dialog.style.width="min(900px, calc(100% - 24px))";
+    dialog.style.maxHeight="88vh";dialog.style.overflowY="auto";
+    document.body.appendChild(dialog);
+  }
+  dialog.innerHTML=`<div class="dialog-head"><div><small>DETALHES DA COMPRA</small><h2>${esc(p.number||"Compra")}</h2></div><button type="button" class="icon-btn" onclick="document.getElementById('purchase-detail-dialog').close()">×</button></div>
+  <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div class="stat"><small>Total da compra</small><strong>${money(p.total)}</strong></div>
+    <div class="stat"><small>Mercadorias recebidas</small><strong>${received}/${units}</strong></div>
+    <div class="stat"><small>Frete</small><strong>${money(p.freight)}</strong></div>
+  </div>
+  <div class="panel"><h3>Informações gerais</h3><p><b>Fornecedor:</b> ${esc(p.supplierName||"—")}<br><b>Data:</b> ${p.date?new Date(p.date+"T12:00:00").toLocaleDateString("pt-BR"):"—"}<br><b>Forma de pagamento:</b> ${esc(p.method||"—")}<br><b>Subtotal dos produtos:</b> ${money(p.subtotal)}</p></div>
+  <div class="page-intro" style="margin-top:20px"><div><h3>Produtos da compra</h3><p>Custos unitários e quantidades completas.</p></div></div>
+  <div class="table-wrap" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade</th><th>Recebida</th><th>Falta receber</th><th>Custo unitário</th><th>Unitário com frete</th><th>Total</th></tr></thead><tbody>${items.map(i=>{const prod=data.produtos.find(x=>x.id===i.productId);const qty=Number(i.quantity)||0;return `<tr><td>${esc(i.productName||"—")}</td><td>${esc(prod?.categoria||i.category||"—")}</td><td>${qty}</td><td>${Number(i.received)||0}</td><td>${Math.max(0,qty-(Number(i.received)||0))}</td><td>${money(i.unitCost)}</td><td>${money(i.realUnitCost)}</td><td>${money(qty*(Number(i.unitCost)||0)+(p.freight&&p.subtotal?(p.freight*(qty*(Number(i.unitCost)||0)/p.subtotal)):0))}</td></tr>`;}).join("")||`<tr><td colspan="8">Nenhum produto nesta compra.</td></tr>`}</tbody></table></div>
+  <div class="page-intro" style="margin-top:20px"><div><h3>Parcelas e pagamentos</h3><p>Forma de pagamento: ${esc(p.method||"—")}</p></div></div>
+  <div class="table-wrap" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Data do pagamento</th></tr></thead><tbody>${payments.map(i=>`<tr><td>${i.number||"—"}</td><td>${i.dueDate||"—"}</td><td>${money(i.amount)}</td><td>${i.paid?"Paga":"Pendente"}</td><td>${i.paidAt||"—"}</td></tr>`).join("")||`<tr><td colspan="5">Nenhuma parcela registrada.</td></tr>`}</tbody></table></div>
+  <div class="dialog-actions" style="margin-top:18px"><button type="button" class="btn secondary" onclick="document.getElementById('purchase-detail-dialog').close()">Fechar</button><button type="button" class="btn primary" onclick="document.getElementById('purchase-detail-dialog').close();editPurchase('${p.id}')">Alterar compra</button></div>`;
+  dialog.showModal();
 }
 function editPurchase(id){
   const p=data.compras.find(x=>x.id===id);if(!p)return;
-  const supplierOptions=data.fornecedores.map((x,i)=>(i+1)+'. '+x.nome).join('\n');
-  const supplierChoice=prompt('Alterar fornecedor (número):\n'+supplierOptions,String(Math.max(0,data.fornecedores.findIndex(x=>x.id===p.supplierId))+1));
-  if(supplierChoice===null)return;
-  const supplier=data.fornecedores[Number(supplierChoice)-1];if(!supplier){alert('Fornecedor inválido.');return;}
+  const currentSupplier=data.fornecedores.find(x=>x.id===p.supplierId);
+  const supplierSearch=prompt('Digite o nome ou parte do nome do fornecedor:',currentSupplier?.nome||p.supplierName||'');
+  if(supplierSearch===null)return;
+  const supplierMatches=data.fornecedores.filter(x=>x.nome.toLowerCase().includes(supplierSearch.trim().toLowerCase()));
+  if(!supplierMatches.length){alert('Nenhum fornecedor encontrado.');return;}
+  const supplierChoice=Number(prompt('Selecione o fornecedor:\n'+supplierMatches.map((x,i)=>(i+1)+'. '+x.nome).join('\n'),String(Math.max(1,supplierMatches.findIndex(x=>x.id===p.supplierId)+1))));
+  const supplier=supplierMatches[supplierChoice-1];if(!supplier){alert('Fornecedor inválido.');return;}
   const date=prompt('Data da compra (AAAA-MM-DD):',p.date||'');if(!date)return;
   const updated=[];
   for(let n=0;n<(p.items||[]).length;n++){
@@ -168,10 +191,12 @@ function editPurchase(id){
     if(!Number.isInteger(quantity)||quantity<(old.received||0)||!Number.isFinite(unitCost)||unitCost<0){alert('Quantidade ou custo inválido.');return;}
     updated.push({...old,quantity,unitCost,productName:prod?.nome||old.productName});
   }
-  const catalog=data.produtos.map((x,i)=>(i+1)+'. '+x.nome+' | Categoria: '+(x.categoria||'Sem categoria')).join('\n');
   while(confirm('Deseja adicionar outro produto a esta compra?')){
-    const choice=prompt('Escolha o produto pelo número:\n'+catalog);if(choice===null)break;
-    const product=data.produtos[Number(choice)-1];if(!product){alert('Produto inválido.');continue;}
+    const search=prompt('Digite o nome ou parte do nome do produto:');if(search===null)break;
+    const matches=data.produtos.filter(x=>x.nome.toLowerCase().includes(search.trim().toLowerCase()));
+    if(!matches.length){alert('Nenhum produto encontrado.');continue;}
+    const choice=Number(prompt('Selecione o produto:\n'+matches.map((x,i)=>(i+1)+'. '+x.nome+' | Categoria: '+(x.categoria||'Sem categoria')).join('\n')));
+    const product=matches[choice-1];if(!product){alert('Produto inválido.');continue;}
     const quantity=numPrompt('Quantidade de '+product.nome+':','1');if(quantity===null)break;
     const unitCost=numPrompt('Custo unitário de '+product.nome+' (R$):','0');if(unitCost===null)break;
     if(!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitCost)||unitCost<0){alert('Quantidade ou custo inválido.');continue;}

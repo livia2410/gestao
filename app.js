@@ -55,7 +55,7 @@ const configs = {
 function setPage(page){
   currentPage=page;
   document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
-  const titles={inicio:"Visão geral",financeiro:"Financeiro",estoque:"Estoque",compras:"Compras",vendas:"Vendas",clientes:"Clientes",fornecedores:"Fornecedores",receber:"A receber",pagar:"A pagar",relatorios:"Relatórios",backup:"Backup e dados"};
+  const titles={inicio:"Visão geral",produtos:"Produtos",financeiro:"Financeiro",estoque:"Estoque",compras:"Compras",vendas:"Vendas",clientes:"Clientes",fornecedores:"Fornecedores",receber:"A receber",pagar:"A pagar",relatorios:"Relatórios",backup:"Backup e dados"};
   document.getElementById("page-title").textContent=titles[page]||"Gestão";
   render();
 }
@@ -247,7 +247,7 @@ function deletePurchase(id){
 }
 function renderStock(root){
  const rows=data.produtos, rs=[...(data.retiradas||[])].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
- root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>O estoque aumenta ao receber mercadorias e diminui nas vendas e retiradas.</p></div><div><button class="btn" onclick="setPage('compras')">Ver compras</button> <button class="btn primary" onclick="registerOwnUse()">Retirar para uso próprio</button></div></div>
+ root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>O estoque aumenta ao receber mercadorias e diminui nas vendas e retiradas.</p></div><div><button class="btn primary" onclick="setPage('produtos')">＋ Cadastrar produto</button> <button class="btn" onclick="setPage('compras')">Ver compras</button> <button class="btn" onclick="registerOwnUse()">Retirar para uso próprio</button></div></div>
  <div class="stats"><div class="stat"><small>Produtos cadastrados</small><strong>${rows.length}</strong><span>Itens no catálogo</span></div><div class="stat"><small>Unidades disponíveis</small><strong>${rows.reduce((a,p)=>a+(Number(p.estoqueAtual)||0),0)}</strong><span>Mercadorias recebidas</span></div><div class="stat"><small>Unidades a caminho</small><strong>${data.compras.reduce((a,p)=>a+(p.items||[]).reduce((b,i)=>b+Math.max(0,(Number(i.quantity)||0)-(Number(i.received)||0)),0),0)}</strong><span>Pedidos não recebidos</span></div></div>
  <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Disponível</th><th>Mínimo</th><th>Status</th></tr></thead><tbody>${rows.map(p=>{const n=Number(p.estoqueAtual)||0,m=Number(p.estoqueMinimo)||0;return `<tr><td>${esc(p.nome)}</td><td>${esc(p.categoria)}</td><td>${n}</td><td>${m}</td><td><span class="pill">${n<=m?"Estoque baixo":"Normal"}</span></td></tr>`}).join("")||`<tr><td colspan="5">Nenhum produto cadastrado.</td></tr>`}</tbody></table></div>
  <div class="page-intro" style="margin-top:24px"><div><h2>Histórico de retiradas</h2><p>Saídas para uso próprio ou outras finalidades sem venda.</p></div></div>
@@ -542,7 +542,7 @@ function removeCategory(i){
 /* PAINEL E BACKUP */
 function dashboard(){
   const total=data.produtos.length, salesTotal=data.vendas.reduce((s,v)=>s+(Number(v.total)||0),0);
-  return `<div class="page-intro"><div><h2>Bem-vinda ao seu sistema.</h2><p>Cadastros, compras, estoque e vendas em ambiente de testes.</p></div><span class="pill">SISTEMA EM TESTES</span></div>
+  return `<div class="page-intro"><div><h2>Bem-vinda ao seu sistema.</h2><p>Resumo das movimentações, produtos, compras, vendas e valores pendentes.</p></div></div>
   <div class="stats"><div class="stat"><small>Produtos cadastrados</small><strong>${total}</strong><span>Itens no catálogo</span></div><div class="stat"><small>Categorias</small><strong>${data.categorias.length}</strong><span>Classificações</span></div><div class="stat"><small>Clientes</small><strong>${data.clientes.length}</strong><span>Cadastros realizados</span></div><div class="stat"><small>Total vendido</small><strong>${money(salesTotal)}</strong><span>Vendas registradas</span></div></div>
   <div class="quick-grid"><div class="panel"><h3>Atalhos</h3><div class="steps"><div class="step"><em>01</em><span><b>Produtos</b> · catálogo e preços</span></div><div class="step"><em>02</em><span><b>Compras</b> · pedidos e recebimentos</span></div><div class="step"><em>03</em><span><b>Vendas</b> · saída do estoque e pagamentos</span></div><div class="step"><em>04</em><span><b>A receber</b> · acompanhar valores pendentes</span></div></div></div><div class="panel"><h3>Próximo passo</h3><p>Registre uma venda de teste para verificar o cálculo, a baixa no estoque e os valores pendentes. Faça backup antes de usar com registros reais.</p><button class="btn primary" onclick="setPage('vendas')">Ir para vendas</button></div></div>`;
 }
@@ -550,7 +550,7 @@ function backupPage(){
   return `<div class="page-intro"><div><h2>Backup e dados</h2><p>Exporte uma cópia dos registros deste navegador ou restaure um arquivo JSON.</p></div></div>
   <div class="panel"><h3>Baixar backup</h3><p>O arquivo inclui produtos, categorias, clientes, fornecedores, compras, vendas, descontos, retiradas, despesas e pagamentos registrados.</p><button class="btn primary" onclick="downloadBackup()">Baixar backup (.json)</button></div>
   <div class="panel"><h3>Restaurar backup</h3><p>A restauração substitui os dados atuais deste navegador. Faça um backup antes.</p><button class="btn secondary" onclick="document.getElementById('backup-file').click()">Selecionar arquivo de backup</button></div>
-  <div class="panel"><h3>Dados locais</h3><p>Os dados ficam neste navegador e dispositivo. Limpar os dados do navegador pode apagá-los. Esta versão não possui servidor, sincronização entre dispositivos ou autenticação segura. Não use como único registro do negócio.</p><button class="btn danger" onclick="clearAll()">Apagar todos os dados de teste</button></div>`;
+  <div class="panel"><h3>Dados locais</h3><p>Quando a sessão está conectada, os registros são sincronizados com sua conta na nuvem e também mantidos neste navegador. A sincronização aparece no topo da tela. Baixe backups regularmente e guarde uma cópia fora do computador.</p><button class="btn danger" onclick="clearAll()">Apagar todos os dados de teste</button></div>`;
 }
 function downloadBackup(){
   const payload={app:"Gestão Financeiro & Estoque",version:2,createdAt:new Date().toISOString(),data};

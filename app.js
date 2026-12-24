@@ -98,7 +98,7 @@ function productCostLabel(productId){
 /* COMPRAS E ESTOQUE */
 function renderPurchases(root){
   const purchases=[...data.compras].sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""));
-  root.innerHTML=`<div class="page-intro"><div><h2>Compras</h2><p>Registre pedidos, custos, frete, pagamentos e recebimentos.</p></div><div><button class="btn secondary" onclick="setPage('produtos')">＋ Cadastrar produto</button> <button class="btn primary" onclick="newPurchase()">＋ Adicionar compra</button></div></div>
+  root.innerHTML=`<div class="page-intro"><div><h2>Compras</h2><p>Registre pedidos, custos, frete, pagamentos e recebimentos.</p></div><div><button class="btn secondary" onclick="setPage('produtos');openForm('produtos')">＋ Cadastrar produto</button> <button class="btn primary" onclick="newPurchase()">＋ Adicionar compra</button></div></div>
   <div class="stats">
     <div class="stat"><small>Compras registradas</small><strong>${purchases.length}</strong><span>Histórico de pedidos</span></div>
     <div class="stat"><small>Valor total comprado</small><strong>${money(purchases.reduce((s,p)=>s+(Number(p.total)||0),0))}</strong><span>Inclui frete e custos</span></div>
@@ -509,7 +509,7 @@ function renderFinance(root){
  root.innerHTML=`<div class="page-intro"><div><h2>Financeiro</h2><p>Controle de entradas recebidas, pagamentos e despesas.</p></div><button class="btn primary" onclick="addExpense()">＋ Lançar despesa</button></div>
  <div class="stats"><div class="stat"><small>Saldo calculado</small><strong>${money(inflow-paidPurch-paidExp)}</strong><span>Entradas recebidas menos saídas pagas</span></div><div class="stat"><small>Vendas recebidas</small><strong>${money(inflow)}</strong><span>Valores efetivamente recebidos</span></div><div class="stat"><small>Compras pagas</small><strong>${money(paidPurch)}</strong><span>Parcelas marcadas como pagas</span></div><div class="stat"><small>Total a pagar</small><strong>${money(duePurch+dueExp)}</strong><span>Compras e despesas pendentes</span></div></div>
  <div class="page-intro" style="margin-top:24px"><div><h2>Despesas manuais</h2><p>Embalagens, entregas, taxas e outros gastos.</p></div></div>
- <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead><tbody>${exp.map(e=>`<tr><td>${e.date}</td><td>${esc(e.description)}</td><td>${esc(e.category)}</td><td>${money(e.amount)}</td><td>${e.paid?"Paga":"Pendente"}</td><td><button class="text-btn" onclick="toggleExpensePaid('${e.id}')">${e.paid?"Reabrir":"Marcar paga"}</button> <button class="text-btn" onclick="deleteExpense('${e.id}')">Excluir</button></td></tr>`).join("")||`<tr><td colspan="6">Nenhuma despesa manual registrada.</td></tr>`}</tbody></table></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead><tbody>${exp.map(e=>`<tr><td>${e.date}</td><td>${esc(e.description)}</td><td>${esc(e.category)}</td><td>${money(e.amount)}</td><td>${e.paid?"Paga":"Pendente"}</td><td><button class="text-btn" onclick="editExpense('${e.id}')">Editar</button> <button class="text-btn" onclick="toggleExpensePaid('${e.id}')">${e.paid?"Reabrir":"Marcar paga"}</button> <button class="text-btn" onclick="deleteExpense('${e.id}')">Excluir</button></td></tr>`).join("")||`<tr><td colspan="6">Nenhuma despesa manual registrada.</td></tr>`}</tbody></table></div>
  <div class="page-intro" style="margin-top:24px"><div><h2>Movimentações</h2><p>Entradas e saídas já confirmadas.</p></div></div>
  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>${moves.map(m=>`<tr><td>${m.date||"—"}</td><td>${esc(m.label)}</td><td>${m.type}</td><td>${money(m.amount)}</td></tr>`).join("")||`<tr><td colspan="4">Nenhuma movimentação.</td></tr>`}</tbody></table></div>`;
 }
@@ -520,6 +520,16 @@ function addExpense(){
  const date=prompt("Data (AAAA-MM-DD):",new Date().toISOString().slice(0,10));if(!date)return;
  const paid=confirm("Essa despesa já foi paga? OK = sim; Cancelar = pendente.");
  if(!data.despesas)data.despesas=[];data.despesas.push({id:"DESP-"+Date.now(),description:description.trim(),category:category.trim(),amount,date,paid});saveData();render();
+}
+function editExpense(id){
+ const e=(data.despesas||[]).find(x=>x.id===id);if(!e)return;
+ const description=prompt("Descrição da despesa:",e.description||"");if(description===null||!description.trim())return;
+ const category=prompt("Categoria:",e.category||"Outra");if(category===null)return;
+ const amount=numPrompt("Valor da despesa (R$):",String(e.amount??0));if(amount===null||!Number.isFinite(amount)||amount<=0){alert("Valor inválido.");return;}
+ const date=prompt("Data (AAAA-MM-DD):",e.date||new Date().toISOString().slice(0,10));if(date===null)return;
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){alert("Data inválida.");return;}
+ if(!confirm("Salvar a correção desta despesa?"))return;
+ e.description=description.trim();e.category=category.trim();e.amount=amount;e.date=date;saveData();render();
 }
 function toggleExpensePaid(id){const e=(data.despesas||[]).find(x=>x.id===id);if(!e)return;e.paid=!e.paid;saveData();render();}
 function deleteExpense(id){if(!confirm("Excluir esta despesa?"))return;data.despesas=(data.despesas||[]).filter(x=>x.id!==id);saveData();render();}

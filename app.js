@@ -431,6 +431,14 @@ function newSale(){
   if(method===null)return;
   const received=numPrompt(`Total da venda: ${money(total)}\nQuanto foi recebido agora? (0 se ficou tudo pendente)`,method.toLowerCase()==="fiado"?"0":String(total));
   if(received===null||!Number.isFinite(received)||received<0||received>total){alert("Valor recebido inválido.");return;}
+  let dueDate="";
+  if(total-received>0){
+    const suggested=new Date();suggested.setDate(suggested.getDate()+7);
+    const defaultDue=suggested.getFullYear()+"-"+String(suggested.getMonth()+1).padStart(2,"0")+"-"+String(suggested.getDate()).padStart(2,"0");
+    dueDate=prompt("Data de vencimento do valor pendente (AAAA-MM-DD):",defaultDue);
+    if(dueDate===null)return;
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)){alert("Data inválida. Use AAAA-MM-DD.");return;}
+  }
   if(!confirm(`Confirmar venda de ${money(total)}?\nEmbalagem: ${packaging.name} x ${packagingQty} = ${money(packagingCost)}\nRecebido: ${money(received)}\nPendente: ${money(total-received)}\nO estoque será atualizado.`))return;
   for(const item of items){
     const p=data.produtos.find(x=>x.id===item.productId);
@@ -444,7 +452,7 @@ function newSale(){
   });
   const today=new Date().toISOString().slice(0,10);
   items.forEach(item=>{item.packagingCostAllocated=subtotal?(packagingCost*(item.lineTotal/subtotal)):0;item.netLineTotal=subtotal?item.lineTotal*(total/subtotal):0;});
-  const sale={id:crypto.randomUUID(),number:"VD-"+String(Date.now()).slice(-7),customerId:customer?.id||null,customerName:customer?.nome||"Venda avulsa",customerChannel:customer?.canal||"",date:today,items,subtotal,discount,total,method,received,pending:total-received,payments:received>0?[{amount:received,method,date:today}]:[],packagingType:packaging.name,packagingQty,packagingUnitCost:packaging.unitCost,packagingCost,createdAt:new Date().toISOString()};
+  const sale={id:crypto.randomUUID(),number:"VD-"+String(Date.now()).slice(-7),customerId:customer?.id||null,customerName:customer?.nome||"Venda avulsa",customerChannel:customer?.canal||"",date:today,dueDate,items,subtotal,discount,total,method,received,pending:total-received,payments:received>0?[{amount:received,method,date:today}]:[],packagingType:packaging.name,packagingQty,packagingUnitCost:packaging.unitCost,packagingCost,createdAt:new Date().toISOString()};
   data.vendas.push(sale);
   if(discount>0){if(!data.descontos)data.descontos=[];data.descontos.push({id:"DESC-"+Date.now(),saleId:sale.id,saleNumber:sale.number,customerName:sale.customerName,date:today,type:discountType.toUpperCase(),value:discountValue,amount:discount,reason:discountReason});}
   saveData();render();alert("Venda registrada e estoque atualizado.");
@@ -468,9 +476,18 @@ function saleDetails(id){
 function renderReceivables(root){
   const rows=data.vendas.filter(s=>(Number(s.pending)||0)>0);
   const total=rows.reduce((sum,s)=>sum+(Number(s.pending)||0),0);
-  root.innerHTML=`<div class="page-intro"><div><h2>A receber</h2><p>Vendas com valores ainda pendentes.</p></div></div>
-  <div class="stats"><div class="stat"><small>Vendas pendentes</small><strong>${rows.length}</strong><span>Registros em aberto</span></div><div class="stat"><small>Total a receber</small><strong>${money(total)}</strong><span>Não é dinheiro disponível ainda</span></div></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Data</th><th>Em aberto</th><th>Ação</th></tr></thead><tbody>${rows.length?rows.map(s=>`<tr><td>${esc(s.number)}</td><td>${esc(s.customerName)}</td><td>${s.date}</td><td>${money(s.pending)}</td><td><button class="text-btn" onclick="receiveSalePayment('${s.id}')">Registrar pagamento</button></td></tr>`).join(""):`<tr><td colspan="5"><div class="empty-state"><strong>Nenhum valor pendente</strong><p>As vendas fiadas ou parcialmente pagas aparecerão aqui.</p></div></td></tr>`}</tbody></table></div>`;
+  const today=new Date().toISOString().slice(0,10);
+  root.innerHTML=`<div class="page-intro"><div><h2>A receber</h2><p>Vendas com valores pendentes, vencimentos e lembretes para copiar.</p></div></div>
+  <div class="stats"><div class="stat"><small>Vendas pendentes</small><strong>${rows.length}</strong><span>Registros em aberto</span></div><div class="stat"><small>Total a receber</small><strong>${money(total)}</strong><span>Não é dinheiro disponível ainda</span></div><div class="stat"><small>Vencidas</small><strong>${rows.filter(s=>s.dueDate&&s.dueDate<today).length}</strong><span>Precisam de acompanhamento</span></div></div>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Data</th><th>Vencimento</th><th>Em aberto</th><th>Ações</th></tr></thead><tbody>${rows.length?rows.map(s=>`<tr><td>${esc(s.number)}</td><td>${esc(s.customerName)}</td><td>${esc(s.date||"—")}</td><td>${esc(s.dueDate||"Não definido")} ${s.dueDate&&s.dueDate<today?'<span class="pill">Vencida</span>':""}</td><td>${money(s.pending)}</td><td><button class="text-btn" onclick="receiveSalePayment('${s.id}')">Registrar pagamento</button> <button class="text-btn" onclick="copyReceivableReminder('${s.id}')">Copiar lembrete</button></td></tr>`).join(""):`<tr><td colspan="6"><div class="empty-state"><strong>Nenhum valor pendente</strong><p>As vendas fiadas ou parcialmente pagas aparecerão aqui.</p></div></td></tr>`}</tbody></table></div>`;
+}
+function copyReceivableReminder(id){
+  const s=data.vendas.find(x=>x.id===id);if(!s)return;
+  const customer=s.customerName||"tudo bem";
+  const due=s.dueDate?new Date(s.dueDate+"T12:00:00").toLocaleDateString("pt-BR"):"a combinar";
+  const message=`Olá, ${customer}! Tudo bem? Passando para lembrar que ficou um valor pendente de ${money(s.pending)} referente à compra ${s.number}. O vencimento combinado é ${due}. Qualquer dúvida, estou à disposição. Obrigada!`;
+  if(navigator.clipboard?.writeText){navigator.clipboard.writeText(message).then(()=>alert("Lembrete copiado. Agora você pode colar e enviar pelo WhatsApp.")).catch(()=>prompt("Copie o lembrete abaixo:",message));}
+  else prompt("Copie o lembrete abaixo:",message);
 }
 function receiveSalePayment(id){
   const s=data.vendas.find(x=>x.id===id);if(!s)return;

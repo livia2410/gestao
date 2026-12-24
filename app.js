@@ -165,7 +165,7 @@ function purchaseDetails(id){
   let dialog=document.getElementById("purchase-detail-dialog");
   if(!dialog){
     dialog=document.createElement("dialog");dialog.id="purchase-detail-dialog";
-    dialog.style.width="min(900px, calc(100% - 24px))";
+    dialog.style.width="min(1080px, calc(100% - 24px))";
     dialog.style.maxHeight="88vh";dialog.style.overflowY="auto";
     document.body.appendChild(dialog);
   }
@@ -177,7 +177,7 @@ function purchaseDetails(id){
   </div>
   <div class="panel"><h3>Informações gerais</h3><p><b>Fornecedor:</b> ${esc(p.supplierName||"—")}<br><b>Data:</b> ${p.date?new Date(p.date+"T12:00:00").toLocaleDateString("pt-BR"):"—"}<br><b>Forma de pagamento:</b> ${esc(p.method||"—")}<br><b>Subtotal dos produtos:</b> ${money(p.subtotal)}</p></div>
   <div class="page-intro" style="margin-top:20px"><div><h3>Produtos da compra</h3><p>Custos unitários e quantidades completas.</p></div></div>
-  <div class="table-wrap" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade</th><th>Recebida</th><th>Falta receber</th><th>Custo unitário</th><th>Unitário com frete</th><th>Total</th></tr></thead><tbody>${items.map(i=>{const prod=data.produtos.find(x=>x.id===i.productId);const qty=Number(i.quantity)||0;return `<tr><td>${esc(i.productName||"—")}</td><td>${esc(i.category||prod?.categoria||"—")}</td><td>${qty}</td><td>${Number(i.received)||0}</td><td>${Math.max(0,qty-(Number(i.received)||0))}</td><td>${money(i.unitCost)}</td><td>${money(i.realUnitCost)}</td><td>${money(qty*(Number(i.realUnitCost)||Number(i.unitCost)||0))}</td></tr>`;}).join("")||`<tr><td colspan="8">Nenhum produto nesta compra.</td></tr>`}</tbody></table></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px">${items.map(i=>{const prod=data.produtos.find(x=>x.id===i.productId);const qty=Number(i.quantity)||0;return `<div class="panel" style="margin:0;min-width:0"><h3 style="overflow-wrap:anywhere">${esc(i.productName||"—")}</h3><p><b>Categoria:</b> ${esc(i.category||prod?.categoria||"—")}<br><b>Quantidade comprada:</b> ${qty}<br><b>Recebida:</b> ${Number(i.received)||0}<br><b>Falta receber:</b> ${Math.max(0,qty-(Number(i.received)||0))}<br><b>Custo unitário:</b> ${money(i.unitCost)}<br><b>Unitário com frete:</b> ${money(i.realUnitCost)}<br><b>Total deste produto:</b> ${money(qty*(Number(i.realUnitCost)||Number(i.unitCost)||0))}</p></div>`;}).join("")||`<div class="empty-state">Nenhum produto nesta compra.</div>`}</div>
   <div class="page-intro" style="margin-top:20px"><div><h3>Parcelas e pagamentos</h3><p>Forma de pagamento: ${esc(p.method||"—")}</p></div></div>
   <div class="table-wrap" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Data do pagamento</th></tr></thead><tbody>${payments.map(i=>`<tr><td>${i.number||"—"}</td><td>${i.dueDate||"—"}</td><td>${money(i.amount)}</td><td>${i.paid?"Paga":"Pendente"}</td><td>${i.paidAt||"—"}</td></tr>`).join("")||`<tr><td colspan="5">Nenhuma parcela registrada.</td></tr>`}</tbody></table></div>
   <div class="dialog-actions" style="margin-top:18px"><button type="button" class="btn secondary" onclick="document.getElementById('purchase-detail-dialog').close()">Fechar</button><button type="button" class="btn primary" onclick="document.getElementById('purchase-detail-dialog').close();editPurchase('${p.id}')">Alterar compra</button></div>`;

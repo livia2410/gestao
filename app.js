@@ -1,7 +1,7 @@
 const STORAGE_KEY = "gestao_etapa1_dados";
 const initial = {
   produtos: [], categorias: ["Body splash","Hidratantes","Perfumes","Maquiagem","Outros"],
-  clientes: [], fornecedores: [], compras: [], vendas: [], retiradas: [], descontos: [], despesas: [], movimentacoes: []
+  clientes: [], fornecedores: [], compras: [], vendas: [], retiradas: [], descontos: [], despesas: [], movimentacoes: [], estoqueMovimentos: []
 };
 let data = loadData();
 let currentPage = "inicio";
@@ -253,8 +253,13 @@ function receivePurchase(id){
   const remaining=item.quantity-item.received,qty=numPrompt(`Quantas unidades de ${item.productName} chegaram? (máximo ${remaining})`,String(remaining));
   if(!Number.isInteger(qty)||qty<1||qty>remaining){alert("Quantidade inválida.");return;}
   item.received+=qty;
+  item.receiptHistory=item.receiptHistory||[];
+  const receivedAt=new Date().toISOString().slice(0,10);
+  item.receiptHistory.push({quantity:qty,date:receivedAt});
   const product=data.produtos.find(x=>x.id===item.productId);
   if(product)product.estoqueAtual=(Number(product.estoqueAtual)||0)+qty;
+  data.estoqueMovimentos=data.estoqueMovimentos||[];
+  data.estoqueMovimentos.push({id:crypto.randomUUID(),date:receivedAt,type:"Entrada de compra",productId:item.productId,productName:item.productName,quantity:qty,reference:p.number});
   saveData();render();alert(`${qty} unidade(s) recebida(s) e adicionada(s) ao estoque.`);
 }
 function deletePurchase(id){
@@ -272,16 +277,39 @@ function deletePurchase(id){
   (p.items||[]).forEach(item=>{
     const product=data.produtos.find(x=>x.id===item.productId);
     if(product)product.estoqueAtual=(Number(product.estoqueAtual)||0)-(Number(item.received)||0);
+    if(Number(item.received)>0){data.estoqueMovimentos=data.estoqueMovimentos||[];data.estoqueMovimentos.push({id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),type:"Estorno de compra excluída",productId:item.productId,productName:item.productName,quantity:-Number(item.received),reference:p.number});}
   });
   data.compras=data.compras.filter(x=>x.id!==id);saveData();render();alert("Compra excluída.");
 }
 function renderStock(root){
  const rows=data.produtos, rs=[...(data.retiradas||[])].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
- root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>O estoque aumenta ao receber mercadorias e diminui nas vendas e retiradas.</p></div><div><button class="btn primary" onclick="setPage('produtos')">＋ Cadastrar produto</button> <button class="btn" onclick="setPage('compras')">Ver compras</button> <button class="btn" onclick="registerOwnUse()">Retirar para uso próprio</button></div></div>
+ root.innerHTML=`<div class="page-intro"><div><h2>Estoque</h2><p>Entradas, saídas, ajustes e histórico por produto.</p></div><div><button class="btn primary" onclick="setPage('produtos')">＋ Cadastrar produto</button> <button class="btn" onclick="adjustStock()">Ajustar estoque</button> <button class="btn" onclick="setPage('compras')">Ver compras</button> <button class="btn" onclick="registerOwnUse()">Retirar para uso próprio</button></div></div>
  <div class="stats"><div class="stat"><small>Produtos cadastrados</small><strong>${rows.length}</strong><span>Itens no catálogo</span></div><div class="stat"><small>Unidades disponíveis</small><strong>${rows.reduce((a,p)=>a+(Number(p.estoqueAtual)||0),0)}</strong><span>Mercadorias recebidas</span></div><div class="stat"><small>Unidades a caminho</small><strong>${data.compras.reduce((a,p)=>a+(p.items||[]).reduce((b,i)=>b+Math.max(0,(Number(i.quantity)||0)-(Number(i.received)||0)),0),0)}</strong><span>Pedidos não recebidos</span></div></div>
  <div class="table-wrap"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Disponível</th><th>Mínimo</th><th>Status</th></tr></thead><tbody>${rows.map(p=>{const n=Number(p.estoqueAtual)||0,m=Number(p.estoqueMinimo)||0;return `<tr><td>${esc(p.nome)}</td><td>${esc(p.categoria)}</td><td>${n}</td><td>${m}</td><td><span class="pill">${n<=m?"Estoque baixo":"Normal"}</span></td></tr>`}).join("")||`<tr><td colspan="5">Nenhum produto cadastrado.</td></tr>`}</tbody></table></div>
  <div class="page-intro" style="margin-top:24px"><div><h2>Histórico de retiradas</h2><p>Saídas para uso próprio ou outras finalidades sem venda.</p></div></div>
- <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Produto</th><th>Quantidade</th><th>Custo total</th><th>Observação</th></tr></thead><tbody>${rs.map(r=>`<tr><td>${r.date||"—"}</td><td>${esc(r.productName)}</td><td>${r.quantity}</td><td>${money(r.totalCost)}</td><td>${esc(r.reason||"—")}</td></tr>`).join("")||`<tr><td colspan="5">Nenhuma retirada registrada.</td></tr>`}</tbody></table></div>`;
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Produto</th><th>Quantidade</th><th>Custo total</th><th>Observação</th></tr></thead><tbody>${rs.map(r=>`<tr><td>${r.date||"—"}</td><td>${esc(r.productName)}</td><td>${r.quantity}</td><td>${money(r.totalCost)}</td><td>${esc(r.reason||"—")}</td></tr>`).join("")||`<tr><td colspan="5">Nenhuma retirada registrada.</td></tr>`}</tbody></table></div>
+ <div class="page-intro" style="margin-top:24px"><div><h2>Movimentações de estoque</h2><p>Histórico de entradas, vendas, retiradas e ajustes. Os registros antigos não disponíveis aparecem apenas nos saldos atuais.</p></div></div>
+ <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Movimento</th><th>Produto</th><th>Quantidade</th><th>Referência</th></tr></thead><tbody>${[...(data.estoqueMovimentos||[])].sort((a,b)=>(b.date||"").localeCompare(a.date||"")).map(m=>`<tr><td>${esc(m.date||"—")}</td><td>${esc(m.type)}</td><td>${esc(m.productName)}</td><td>${Number(m.quantity)>0?"+":""}${Number(m.quantity)||0}</td><td>${esc(m.reference||"—")}</td></tr>`).join("")||`<tr><td colspan="5">Nenhuma movimentação detalhada registrada após a ativação deste histórico.</td></tr>`}</tbody></table></div>`;
+}
+function adjustStock(){
+  if(!data.produtos.length){alert("Cadastre um produto primeiro.");return;}
+  const search=prompt("Digite o nome ou parte do nome do produto:");
+  if(search===null)return;
+  const matches=data.produtos.filter(p=>p.nome.toLowerCase().includes(search.trim().toLowerCase()));
+  if(!matches.length){alert("Nenhum produto encontrado.");return;}
+  const idx=Number(prompt("Escolha o produto:\n"+matches.map((p,i)=>`${i+1}. ${p.nome} — estoque atual: ${Number(p.estoqueAtual)||0}`).join("\n")))-1;
+  const product=matches[idx];if(!product)return;
+  const delta=numPrompt("Informe a quantidade a ajustar. Use número positivo para entrada e negativo para saída:", "0");
+  if(delta===null||!Number.isInteger(delta)||delta===0){alert("Informe um número inteiro diferente de zero.");return;}
+  const current=Number(product.estoqueAtual)||0;
+  if(current+delta<0){alert("O ajuste não pode deixar o estoque negativo.");return;}
+  const reason=prompt("Motivo do ajuste (ex.: contagem física, perda, correção):");
+  if(reason===null||!reason.trim())return;
+  if(!confirm(`Confirmar ajuste de ${delta>0?"+":""}${delta} unidade(s) em ${product.nome}? Estoque: ${current} → ${current+delta}.`))return;
+  product.estoqueAtual=current+delta;
+  data.estoqueMovimentos=data.estoqueMovimentos||[];
+  data.estoqueMovimentos.push({id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),type:"Ajuste manual",productId:product.id,productName:product.nome,quantity:delta,reference:reason.trim()});
+  saveData();render();alert("Estoque ajustado e movimento registrado.");
 }
 function registerOwnUse(){
   if(!data.produtos.length){
@@ -317,6 +345,8 @@ function registerOwnUse(){
   if(!confirm(`Confirmar retirada de ${quantity} unidade(s) de ${product.nome}?`))return;
 
   product.estoqueAtual=Number(product.estoqueAtual||0)-quantity;
+  data.estoqueMovimentos=data.estoqueMovimentos||[];
+  data.estoqueMovimentos.push({id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),type:"Retirada para uso próprio",productId:product.id,productName:product.nome,quantity:-quantity,reference:"Retirada"});
 
   if(!data.retiradas)data.retiradas=[];
 
@@ -406,7 +436,12 @@ function newSale(){
     const p=data.produtos.find(x=>x.id===item.productId);
     if(!p||(Number(p.estoqueAtual)||0)<item.quantity){alert(`Estoque alterado durante o registro. Venda cancelada: ${item.productName}.`);return;}
   }
-  items.forEach(item=>{const p=data.produtos.find(x=>x.id===item.productId);p.estoqueAtual=(Number(p.estoqueAtual)||0)-item.quantity;});
+  items.forEach(item=>{
+    const p=data.produtos.find(x=>x.id===item.productId);
+    p.estoqueAtual=(Number(p.estoqueAtual)||0)-item.quantity;
+    data.estoqueMovimentos=data.estoqueMovimentos||[];
+    data.estoqueMovimentos.push({id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),type:"Venda",productId:p.id,productName:item.productName,quantity:-item.quantity,reference:"Venda"});
+  });
   const today=new Date().toISOString().slice(0,10);
   items.forEach(item=>{item.packagingCostAllocated=subtotal?(packagingCost*(item.lineTotal/subtotal)):0;item.netLineTotal=subtotal?item.lineTotal*(total/subtotal):0;});
   const sale={id:crypto.randomUUID(),number:"VD-"+String(Date.now()).slice(-7),customerId:customer?.id||null,customerName:customer?.nome||"Venda avulsa",customerChannel:customer?.canal||"",date:today,items,subtotal,discount,total,method,received,pending:total-received,payments:received>0?[{amount:received,method,date:today}]:[],packagingType:packaging.name,packagingQty,packagingUnitCost:packaging.unitCost,packagingCost,createdAt:new Date().toISOString()};
@@ -602,7 +637,7 @@ if(backupFileInput)backupFileInput.addEventListener("change",async e=>{
     const parsed=JSON.parse(await file.text());
     if(parsed.app!=="Gestão Financeiro & Estoque"||!parsed.data||!Array.isArray(parsed.data.produtos)||!Array.isArray(parsed.data.clientes))throw new Error("Arquivo incompatível");
     if(!confirm("A restauração substituirá todos os dados atuais deste navegador. Deseja continuar?"))return;
-    data={...initial,...parsed.data,vendas:parsed.data.vendas||[],retiradas:parsed.data.retiradas||[],descontos:parsed.data.descontos||[],despesas:parsed.data.despesas||[],movimentacoes:parsed.data.movimentacoes||[]};saveData();render();alert("Backup restaurado.");
+    data={...initial,...parsed.data,vendas:parsed.data.vendas||[],retiradas:parsed.data.retiradas||[],descontos:parsed.data.descontos||[],despesas:parsed.data.despesas||[],movimentacoes:parsed.data.movimentacoes||[],estoqueMovimentos:parsed.data.estoqueMovimentos||[]};saveData();render();alert("Backup restaurado.");
   }catch(err){alert("Não foi possível restaurar. Verifique se selecionou um backup válido deste sistema.");}
   e.target.value="";
 });

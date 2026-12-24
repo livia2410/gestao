@@ -36,7 +36,10 @@ function esc(v=""){ return String(v).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&
 function numPrompt(message, fallback="0"){
   const raw=prompt(message,fallback);
   if(raw===null)return null;
-  const value=Number(String(raw).trim().replace(/\./g,"").replace(",","."));
+  let text=String(raw).trim().replace(/R\$|\s/g,"");
+  if(text.includes(",")) text=text.replace(/\./g,"").replace(",",".");
+  else if((text.match(/\./g)||[]).length>1 || /^-?\d{1,3}(\.\d{3})+$/.test(text)) text=text.replace(/\./g,"");
+  const value=Number(text);
   return Number.isFinite(value)?value:NaN;
 }
 const configs = {
@@ -129,7 +132,7 @@ function newPurchase(){
     const quantity=numPrompt(`Quantidade comprada de ${product.nome}:`);if(quantity===null)break;
     const unitCost=numPrompt("Custo de aquisição por unidade (R$):","0");
     if(!Number.isInteger(quantity)||quantity<1||unitCost===null||!Number.isFinite(unitCost)||unitCost<0){alert("Quantidade ou custo inválido.");continue;}
-    items.push({productId:product.id,productName:product.nome,quantity,received:0,unitCost,realUnitCost:0});
+    items.push({productId:product.id,productName:product.nome,category:product.categoria||"",quantity,received:0,unitCost,realUnitCost:0});
     addMore=confirm("Deseja adicionar outro produto nesta mesma compra?");
   }
   if(!items.length)return;
@@ -164,14 +167,15 @@ function purchaseDetails(id){
   </div>
   <div class="panel"><h3>Informações gerais</h3><p><b>Fornecedor:</b> ${esc(p.supplierName||"—")}<br><b>Data:</b> ${p.date?new Date(p.date+"T12:00:00").toLocaleDateString("pt-BR"):"—"}<br><b>Forma de pagamento:</b> ${esc(p.method||"—")}<br><b>Subtotal dos produtos:</b> ${money(p.subtotal)}</p></div>
   <div class="page-intro" style="margin-top:20px"><div><h3>Produtos da compra</h3><p>Custos unitários e quantidades completas.</p></div></div>
-  <div class="table-wrap" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade</th><th>Recebida</th><th>Falta receber</th><th>Custo unitário</th><th>Unitário com frete</th><th>Total</th></tr></thead><tbody>${items.map(i=>{const prod=data.produtos.find(x=>x.id===i.productId);const qty=Number(i.quantity)||0;return `<tr><td>${esc(i.productName||"—")}</td><td>${esc(prod?.categoria||i.category||"—")}</td><td>${qty}</td><td>${Number(i.received)||0}</td><td>${Math.max(0,qty-(Number(i.received)||0))}</td><td>${money(i.unitCost)}</td><td>${money(i.realUnitCost)}</td><td>${money(qty*(Number(i.unitCost)||0)+(p.freight&&p.subtotal?(p.freight*(qty*(Number(i.unitCost)||0)/p.subtotal)):0))}</td></tr>`;}).join("")||`<tr><td colspan="8">Nenhum produto nesta compra.</td></tr>`}</tbody></table></div>
+  <div class="table-wrap" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade</th><th>Recebida</th><th>Falta receber</th><th>Custo unitário</th><th>Unitário com frete</th><th>Total</th></tr></thead><tbody>${items.map(i=>{const prod=data.produtos.find(x=>x.id===i.productId);const qty=Number(i.quantity)||0;return `<tr><td>${esc(i.productName||"—")}</td><td>${esc(i.category||prod?.categoria||"—")}</td><td>${qty}</td><td>${Number(i.received)||0}</td><td>${Math.max(0,qty-(Number(i.received)||0))}</td><td>${money(i.unitCost)}</td><td>${money(i.realUnitCost)}</td><td>${money(qty*(Number(i.realUnitCost)||Number(i.unitCost)||0))}</td></tr>`;}).join("")||`<tr><td colspan="8">Nenhum produto nesta compra.</td></tr>`}</tbody></table></div>
   <div class="page-intro" style="margin-top:20px"><div><h3>Parcelas e pagamentos</h3><p>Forma de pagamento: ${esc(p.method||"—")}</p></div></div>
   <div class="table-wrap" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Data do pagamento</th></tr></thead><tbody>${payments.map(i=>`<tr><td>${i.number||"—"}</td><td>${i.dueDate||"—"}</td><td>${money(i.amount)}</td><td>${i.paid?"Paga":"Pendente"}</td><td>${i.paidAt||"—"}</td></tr>`).join("")||`<tr><td colspan="5">Nenhuma parcela registrada.</td></tr>`}</tbody></table></div>
   <div class="dialog-actions" style="margin-top:18px"><button type="button" class="btn secondary" onclick="document.getElementById('purchase-detail-dialog').close()">Fechar</button><button type="button" class="btn primary" onclick="document.getElementById('purchase-detail-dialog').close();editPurchase('${p.id}')">Alterar compra</button></div>`;
   dialog.showModal();
 }
 function editPurchase(id){
-  const p=data.compras.find(x=>x.id===id);if(!p)return;
+  const purchaseIndex=data.compras.findIndex(x=>x.id===id);if(purchaseIndex<0)return;
+  const p=structuredClone(data.compras[purchaseIndex]);
   const currentSupplier=data.fornecedores.find(x=>x.id===p.supplierId);
   const supplierSearch=prompt('Digite o nome ou parte do nome do fornecedor:',currentSupplier?.nome||p.supplierName||'');
   if(supplierSearch===null)return;
@@ -189,7 +193,7 @@ function editPurchase(id){
     const quantity=numPrompt('Quantidade total de '+old.productName+' (mínimo '+(old.received||0)+' já recebida):',String(old.quantity));if(quantity===null)return;
     const unitCost=numPrompt('Custo unitário de '+old.productName+' (R$):',String(old.unitCost||0));if(unitCost===null)return;
     if(!Number.isInteger(quantity)||quantity<(old.received||0)||!Number.isFinite(unitCost)||unitCost<0){alert('Quantidade ou custo inválido.');return;}
-    updated.push({...old,quantity,unitCost,productName:prod?.nome||old.productName});
+    updated.push({...structuredClone(old),quantity,unitCost,productName:prod?.nome||old.productName,category:prod?.categoria||old.category||""});
   }
   while(confirm('Deseja adicionar outro produto a esta compra?')){
     const search=prompt('Digite o nome ou parte do nome do produto:');if(search===null)break;
@@ -200,7 +204,7 @@ function editPurchase(id){
     const quantity=numPrompt('Quantidade de '+product.nome+':','1');if(quantity===null)break;
     const unitCost=numPrompt('Custo unitário de '+product.nome+' (R$):','0');if(unitCost===null)break;
     if(!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitCost)||unitCost<0){alert('Quantidade ou custo inválido.');continue;}
-    updated.push({productId:product.id,productName:product.nome,quantity,received:0,unitCost,realUnitCost:unitCost});
+    updated.push({productId:product.id,productName:product.nome,category:product.categoria||"",quantity,received:0,unitCost,realUnitCost:unitCost});
   }
   if(!updated.length){alert('A compra precisa ter pelo menos um produto.');return;}
   const freight=numPrompt('Frete (R$):',String(p.freight||0));if(freight===null||!Number.isFinite(freight)||freight<0)return;
@@ -211,7 +215,8 @@ function editPurchase(id){
   
   const newInstallments=Array.from({length:parts},(_,i)=>({id:installments[i]?.id||crypto.randomUUID(),number:i+1,amount:total/parts,dueDate:installments[i]?.dueDate||date,paid:!!installments[i]?.paid,paidAt:installments[i]?.paidAt||null,method}));
   if(!confirm('Salvar as alterações desta compra? Confira fornecedor, itens, quantidades, custos e pagamentos.'))return;
-  p.supplierId=supplier.id;p.supplierName=supplier.nome;p.date=date;p.freight=freight;p.subtotal=subtotal;p.total=total;p.method=method;p.items=updated;p.installments=newInstallments;
+  p.supplierId=supplier.id;p.supplierName=supplier.nome;p.date=date;p.freight=freight;p.subtotal=subtotal;p.total=total;p.method=method;p.items=updated.map(item=>structuredClone(item));p.installments=newInstallments.map(item=>structuredClone(item));
+  data.compras[purchaseIndex]=p;
   saveData();render();alert('Compra alterada com sucesso.');
 }
 function receivePurchase(id){
